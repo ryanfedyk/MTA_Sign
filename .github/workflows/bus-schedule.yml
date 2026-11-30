@@ -1,0 +1,45 @@
+name: Refresh B48 timetable
+
+# Every Monday, rebuild functions/lib/bus-schedule.json from the MTA's published
+# Brooklyn bus timetable (GTFS). If it changed, commit it and redeploy the cloud.
+# The cloud uses it to show scheduled buses the live feeds don't list yet.
+on:
+  schedule:
+    - cron: "17 9 * * 1"   # Mondays, early morning New York time
+  workflow_dispatch:
+
+permissions:
+  contents: write   # commit the refreshed timetable
+  actions: write    # start the deploy
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download the MTA Brooklyn bus GTFS
+        run: |
+          curl -sSfL --retry 3 -o /tmp/gtfs_b.zip https://rrgtfsfeeds.s3.amazonaws.com/gtfs_b.zip
+          mkdir -p /tmp/gtfs && unzip -q -o /tmp/gtfs_b.zip calendar.txt calendar_dates.txt trips.txt stop_times.txt -d /tmp/gtfs
+      - name: Build the B48 timetable
+        run: node tools/build-bus-schedule.js /tmp/gtfs functions/lib/bus-schedule.json
+      - name: Commit and redeploy if it changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # the "built" date changes every run; only the schedule itself matters
+          strip() { sed 's/"built":"[^"]*",//'; }
+          if [ "$(git show HEAD:functions/lib/bus-schedule.json | strip)" = "$(strip < functions/lib/bus-schedule.json)" ]; then
+            echo "Timetable unchanged."; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add functions/lib/bus-schedule.json
+          git commit -m "Refresh B48 timetable from MTA GTFS"
+          git push origin HEAD:main
+          gh workflow run deploy-functions.yml --ref main

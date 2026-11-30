@@ -2,6 +2,8 @@
 // original sign; it's just split into functions so it can be tested and so
 // the bus feeds are skipped when the schedule doesn't need them (weekends).
 
+const busSchedule = require("./busSchedule");
+
 const L_FEED = "https://api.wheresthefuckingtrain.com/by-route/L";
 
 /** Next two L trains (minutes) at Lorimer St on the given track ("N" or "S"). */
@@ -43,7 +45,7 @@ function parseL(feed, track, nowMs) {
  * prediction, and an assigned bus without one falls back to its schedule
  * instead of disappearing.
  */
-function parseBus(oba, siri, nowMs) {
+function parseBus(oba, siri, nowMs, timetable = []) {
   const trips = new Map();   // tripId -> { ms, live }
   let obaCount = 0, anon = 0;
   const put = (trip, ms, live) => {
@@ -80,7 +82,11 @@ function parseBus(oba, siri, nowMs) {
     }
   }
 
-  // 3. Minutes away (arriving now = 0); drop buses that have already gone
+  // 3. Timetable: trips no bus has been assigned to yet appear in neither live
+  //    feed, so add them as scheduled (live data always wins for the same trip)
+  for (const s of timetable) put(s.trip, s.ms, false);
+
+  // 4. Minutes away (arriving now = 0); drop buses that have already gone
   const arrivals = [];
   for (const { ms, live } of trips.values()) {
     const diff = ms - nowMs;
@@ -136,7 +142,8 @@ async function buildArrivals(plan, { busKey, now = new Date(), debug = false } =
   const value = (r) => (r.status === "fulfilled" ? r.value : null);
 
   const l = plan.l ? parseL(value(lRes), plan.l.track, nowMs) : { t1: -1, t2: -1 };
-  const bus = parseBus(value(obaRes), value(siriRes), nowMs);
+  const timetable = plan.b ? busSchedule.upcoming(plan.b.stop, nowMs) : [];
+  const bus = parseBus(value(obaRes), value(siriRes), nowMs, timetable);
   const a = bus.arrivals;
 
   const response = {
@@ -160,7 +167,11 @@ async function buildArrivals(plan, { busKey, now = new Date(), debug = false } =
   }
   if (debug) {
     response.debug = { plan: { ...plan, alerts: undefined }, alerts: al, obaArrivalsCount: bus.obaCount, totalMerged: a.length, allMergedArrivals: a };
-    if (debug === "raw") response.debug.raw = rawBus(value(obaRes), value(siriRes), nowMs);
+    if (debug === "raw") {
+      response.debug.raw = rawBus(value(obaRes), value(siriRes), nowMs);
+      response.debug.raw.timetable = timetable.map((s) => ({ trip: s.trip, min: Math.round((s.ms - nowMs) / 6000) / 10 }));
+      response.debug.timetableValidUntil = busSchedule.validUntil();
+    }
   }
   return response;
 }

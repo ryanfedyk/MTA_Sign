@@ -69,7 +69,10 @@ Original rules (the default schedule):
 **Weekends:** L train to Manhattan only, filling the whole screen, with the next
 train in big digits and the one after in small digits.
 
-**Colors:** amber means live GPS and white means scheduled. "AR" means arriving now,
+**Colors:** amber means live GPS and white means scheduled. Scheduled times come
+from the MTA's live feeds and, for trips no bus has been assigned to yet (which the live
+feeds leave out), from the published B48 timetable. The "Refresh B48 timetable" workflow
+updates the timetable every Monday and redeploys if it changed. "AR" means arriving now,
 and "--" means no data.
 
 **Brightness:** daytime 12 and night 5. Night runs 5 PM – 7 AM by default. Change

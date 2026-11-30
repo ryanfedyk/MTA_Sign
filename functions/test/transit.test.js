@@ -6,6 +6,9 @@ const { call, fakeFeeds } = require("./helpers");
 process.env.MTA_BUS_KEY = "test-key";
 require("../lib/store").setStore(require("../lib/settings").memoryStore());
 const { transit } = require("../index.js");
+const busSchedule = require("../lib/busSchedule");
+const REAL_TIMETABLE = require("../lib/bus-schedule.json");
+busSchedule._setData(null);   // feed tests below use only the fake feeds; timetable tests set it
 
 test("weekday: compact two-row payload the ESP32 expects", async () => {
   const seen = [];
@@ -91,4 +94,39 @@ test("B48: the same trip in both feeds is counted once, preferring the live pred
     { routeShortName: "B48", tripId: "T1", predicted: false, scheduledArrivalTime: now + 5 * 60000 },
   ] } };
   assert.deepStrictEqual(parseBus(oba, siri, now).arrivals, [{ min: 7, live: true }]);
+});
+
+// ---- timetable (scheduled trips the live feeds don't list yet) ----
+
+test("timetable: real B48 schedule finds this morning's 7:43 bus at Lorimer / Metropolitan", () => {
+  busSchedule._setData(REAL_TIMETABLE);
+  try {
+    // Mon Nov 30 2026, 7:30 AM: the MTA app showed a scheduled bus in 13 minutes
+    const now = Date.parse("2026-11-30T07:30:00-05:00");
+    const next = busSchedule.upcoming("303855", now, 30).map((s) => [s.trip, Math.round((s.ms - now) / 60000)]);
+    assert.ok(next.some(([trip, min]) => trip === "MTA NYCT_GA_D6-Weekday-SDon-044900_B48_416" && min === 13), JSON.stringify(next));
+    // Thanksgiving runs the Sunday schedule, so no school-day trips that day
+    const tg = busSchedule.upcoming("303855", Date.parse("2026-11-26T07:30:00-05:00"), 60);
+    assert.ok(tg.length && tg.every((s) => s.trip.includes("Sunday")));
+  } finally { busSchedule._setData(null); }
+});
+
+test("timetable: a trip in neither live feed shows as scheduled between the live buses", () => {
+  const { parseBus } = require("../lib/transit");
+  const now = Date.now(), at = (m) => new Date(now + m * 60000).toISOString();
+  const visit = (trip, veh, mins) => ({ MonitoredVehicleJourney: { PublishedLineName: "B48", VehicleRef: veh,
+    FramedVehicleJourneyRef: { DatedVehicleJourneyRef: trip }, MonitoredCall: { ExpectedArrivalTime: at(mins), AimedArrivalTime: at(mins - 2) } } });
+  // The reported case: live at 6, a timetable-only trip at 13, OneBusAway's scheduled trip at 26, live at 46
+  const siri = { Siri: { ServiceDelivery: { StopMonitoringDelivery: [{ MonitoredStopVisit: [
+    visit("MTA NYCT_X-043700", "MTA NYCT_7226", 6.5), visit("MTA NYCT_X-047300", "MTA NYCT_7254", 46.2)] }] } } };
+  const oba = { currentTime: now, data: { arrivalsAndDepartures: [
+    { routeShortName: "B48", tripId: "MTA NYCT_X-046100", predicted: false, scheduledArrivalTime: now + 26.3 * 60000 }] } };
+  const timetable = [
+    { trip: "MTA NYCT_X-043700", ms: now + 2.3 * 60000 },   // already live: the live time wins
+    { trip: "MTA NYCT_X-044900", ms: now + 13.4 * 60000 },  // nobody assigned yet
+    { trip: "MTA NYCT_X-046100", ms: now + 26.3 * 60000 },  // also in OneBusAway: counted once
+    { trip: "MTA NYCT_X-047300", ms: now + 38.3 * 60000 },
+  ];
+  const { arrivals } = parseBus(oba, siri, now, timetable);
+  assert.deepStrictEqual(arrivals.map((a) => [a.min, a.live]), [[6, true], [13, false], [26, false], [46, true]]);
 });
