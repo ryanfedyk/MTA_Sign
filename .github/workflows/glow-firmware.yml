@@ -1,0 +1,71 @@
+name: Build Glow firmware
+
+# Glow is the second, programmable sign (Adafruit Matrix Portal S3).
+# Every change is compiled and every built-in program is run in the simulator.
+# On main, the firmware is published to the "glow-fw" release, which the Glow
+# sign checks every 10 minutes and installs by itself. (It's a separate,
+# pre-release tag, so the MTA sign never picks it up.)
+on:
+  push:
+    paths: ["firmware/glow/**", "tools/glowsim/**", "functions/glow/programs/**", ".github/workflows/glow-firmware.yml"]
+  pull_request:
+    paths: ["firmware/glow/**", "tools/glowsim/**", "functions/glow/programs/**", ".github/workflows/glow-firmware.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  programs:
+    # Runs every built-in program on the real engine (desktop build).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pillow
+      - run: tools/glowsim/run_all.sh previews
+      - uses: actions/upload-artifact@v4
+        with:
+          name: glow-previews
+          path: previews/
+
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Install ESP32 core and libraries
+        run: |
+          arduino-cli config init --overwrite
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          # Pinned: esp32 core 4.x breaks the HUB75 library (same as the MTA sign)
+          arduino-cli core install esp32:esp32@3.3.12
+          arduino-cli lib install "ArduinoJson@7.4.3" "Adafruit GFX Library@1.13.0" "ESP32 HUB75 LED MATRIX PANEL DMA Display@3.1.0"
+      - name: Board options (for reference)
+        run: arduino-cli board details -b esp32:esp32:adafruit_matrixportal_esp32s3 | sed -n '/Option:/,$p' | head -80
+      - run: cp firmware/glow/secrets.example.h firmware/glow/secrets.h
+      - name: Compile (firmware version = build number ${{ github.run_number }})
+        run: |
+          arduino-cli compile --fqbn esp32:esp32:adafruit_matrixportal_esp32s3 --warnings default \
+            --build-property "compiler.cpp.extra_flags=-DFW_VERSION=${{ github.run_number }}" \
+            --output-dir build firmware/glow
+      - uses: actions/upload-artifact@v4
+        with:
+          name: glow-firmware
+          path: build/*.bin
+      - name: Publish for over-the-air update (main only)
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ github.run_number }}
+        run: |
+          cp build/glow.ino.bin build/glow.bin
+          echo "$V" > build/version.txt
+          if ! gh release view glow-fw --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release create glow-fw --repo "${{ github.repository }}" --prerelease --latest=false \
+              --title "Glow sign firmware" --notes "The Glow sign installs whatever is attached here (version.txt says which build)."
+          fi
+          gh release upload glow-fw build/glow.bin build/version.txt --clobber --repo "${{ github.repository }}"

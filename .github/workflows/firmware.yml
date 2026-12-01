@@ -8,9 +8,9 @@ name: Build firmware
 # air -- that's how firmware changes reach it without a USB cable.
 on:
   push:
-    paths: ["firmware/**", "tools/sim/**", ".github/workflows/firmware.yml"]
+    paths: ["firmware/mta_sign/**", "tools/sim/**", ".github/workflows/firmware.yml"]
   pull_request:
-    paths: ["firmware/**", "tools/sim/**", ".github/workflows/firmware.yml"]
+    paths: ["firmware/mta_sign/**", "tools/sim/**", ".github/workflows/firmware.yml"]
   workflow_dispatch:
 
 permissions:

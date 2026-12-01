@@ -20,3 +20,4 @@ __MACOSX/
 # Python
 __pycache__/
 *.pyc
+tools/glowsim/.build/
