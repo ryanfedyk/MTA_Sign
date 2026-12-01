@@ -282,7 +282,7 @@ async function callGemini(opts) {
 const MAX_OUTPUT_TOKENS = 8000;   // good answers use 1,000-3,000 (thinking included)
 
 async function callGeminiOnce({ apiKey, model, contents, fetchImpl = fetch, timeoutMs = 75000, deadline = Infinity,
-  lowThinking = true, onAttempt = () => {}, signal }) {
+  lowThinking = true, onAttempt = () => {}, signal, system = SYSTEM_PROMPT }) {
   const ctl = new AbortController();
   if (signal) { if (signal.aborted) ctl.abort(); else signal.addEventListener("abort", () => ctl.abort(), { once: true }); }
   const limit = Math.max(5000, Math.min(timeoutMs, deadline - Date.now()));
@@ -297,7 +297,7 @@ async function callGeminiOnce({ apiKey, model, contents, fetchImpl = fetch, time
         signal: ctl.signal,
         headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+          systemInstruction: { parts: [{ text: system }] },
           contents,
           generationConfig: {
             responseMimeType: "application/json",
@@ -315,7 +315,7 @@ async function callGeminiOnce({ apiKey, model, contents, fetchImpl = fetch, time
       report({ http: res.status, error: msg.slice(0, 200) });
       // Older/other models may not accept thinkingLevel: retry once without it.
       if (lowThinking && res.status === 400 && /thinking/i.test(msg)) {
-        return callGeminiOnce({ apiKey, model, contents, fetchImpl, timeoutMs, deadline, lowThinking: false, onAttempt, signal });
+        return callGeminiOnce({ apiKey, model, contents, fetchImpl, timeoutMs, deadline, lowThinking: false, onAttempt, signal, system });
       }
       const err = new Error(`Gemini error: ${msg}`);
       err.status = res.status;
@@ -404,19 +404,20 @@ function bestError(errors) {
   return errors.find((e) => !isBusy(e)) || errors[errors.length - 1];
 }
 
-async function generateWith(prompt, { apiKey, model, fetchImpl = fetch, retryWaits, deadline = Infinity, timeoutMs, onAttempt, signal } = {}) {
+async function generateWith(prompt, { apiKey, model, fetchImpl = fetch, retryWaits, deadline = Infinity, timeoutMs, onAttempt, signal,
+  system = SYSTEM_PROMPT, parse = (text) => normalizeSpec(extractJson(text)), maxPrompt = LIMITS.maxPromptLength, attempts = 2 } = {}) {
   if (!apiKey) throw new Error("Gemini isn't set up yet (add the GEMINI_API_KEY secret and redeploy).");
-  const request = String(prompt || "").trim().slice(0, LIMITS.maxPromptLength);
+  const request = String(prompt || "").trim().slice(0, maxPrompt);
   if (!request) throw new Error("Describe the animation you want");
 
   const contents = [{ role: "user", parts: [{ text: request }] }];
   let lastErr;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
     if (attempt && deadline - Date.now() < 20000) break;
-    const { text, truncated } = await callGemini({ apiKey, model, contents, fetchImpl, retryWaits, deadline, timeoutMs, onAttempt, signal });
+    const { text, truncated } = await callGemini({ apiKey, model, contents, fetchImpl, retryWaits, deadline, timeoutMs, onAttempt, signal, system });
     try {
       if (truncated) throw new Error("the answer was too long and got cut off; use library assets and keep new sprites small");
-      return normalizeSpec(extractJson(text));
+      return parse(text);
     } catch (e) {
       lastErr = e;
       contents.push({ role: "model", parts: [{ text: truncated ? text.slice(0, 2000) : text }] });
@@ -426,4 +427,4 @@ async function generateWith(prompt, { apiKey, model, fetchImpl = fetch, retryWai
   throw new Error(`Gemini's animation wasn't usable (${lastErr ? lastErr.message : "ran out of time"}). Try rephrasing.`);
 }
 
-module.exports = { DEFAULT_MODEL, LIMITS, IMAGE_W, IMAGE_H, normalizeSpec, expandAssets, toDevice, generateAnimation, extractJson, SYSTEM_PROMPT, EXAMPLE };
+module.exports = { generateWithGemini: generateAnimation, DEFAULT_MODEL, LIMITS, IMAGE_W, IMAGE_H, normalizeSpec, expandAssets, toDevice, generateAnimation, extractJson, SYSTEM_PROMPT, EXAMPLE };

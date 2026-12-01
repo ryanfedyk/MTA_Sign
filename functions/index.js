@@ -340,3 +340,52 @@ exports.app = onRequest({ ...HTTP_OPTS, memory: "512MiB", timeoutSeconds: 300 },
     return res.status(503).json({ error: "Couldn't reach the settings database.", detail: err.message });
   }
 });
+
+// ---------------------------------------------------------------------------
+// Glow: the second, programmable sign (functions/glow) and its app
+// ---------------------------------------------------------------------------
+const glow = require("./glow/api");
+
+function glowPinOk(given) {
+  const expected = process.env.GLOW_APP_PIN;
+  if (!expected || !given) return false;
+  const h = (s) => crypto.createHash("sha256").update(String(s)).digest();
+  return crypto.timingSafeEqual(h(given), h(expected));
+}
+
+// The sign: check-ins, programs, and controller presses (a long poll, hence 60 s).
+exports.glow = onRequest({ ...HTTP_OPTS, timeoutSeconds: 60 }, async (req, res) => {
+  const route = new URL(req.url, "http://localhost").pathname.replace(/\/+$/, "") || "/";
+  try {
+    await glow.signRoute(route, req, res);
+  } catch (err) {
+    console.error("glow:", err);
+    res.status(503).json({ error: err.message });
+  }
+});
+
+// The Glow app (passphrase GLOW_APP_PIN) -- Gemini can take a while, hence 300 s.
+exports.glowapp = onRequest({ ...HTTP_OPTS, memory: "512MiB", timeoutSeconds: 300 }, async (req, res) => {
+  const route = new URL(req.url, "http://localhost").pathname.replace(/\/+$/, "") || "/";
+  res.set("Cache-Control", "no-store");
+  if (req.method === "GET" && route === "/fengari.js") {
+    res.set("Content-Type", "application/javascript; charset=utf-8");
+    res.set("Cache-Control", "public, max-age=86400");
+    return res.send(glow.fengariBundle());
+  }
+  if (req.method === "GET" && !route.startsWith("/api")) {
+    res.set("Content-Type", "text/html; charset=utf-8");
+    return res.send(glow.appPage());
+  }
+  if (!process.env.GLOW_APP_PIN) return res.status(503).json({ error: "The Glow passphrase (GLOW_APP_PIN) hasn't been set up yet." });
+  if (!glowPinOk(req.get ? req.get("x-glow-pin") : req.headers["x-glow-pin"])) {
+    await sleep(800);
+    return res.status(401).json({ error: "Wrong passphrase" });
+  }
+  try {
+    await glow.appRoute(route, req, res);
+  } catch (err) {
+    console.error("glowapp:", err);
+    res.status(503).json({ error: "Couldn't reach the Glow database.", detail: err.message });
+  }
+});

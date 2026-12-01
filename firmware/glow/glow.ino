@@ -304,7 +304,7 @@ static void netTask(void*) {
 
 // Phone controller: while it's open, keep a request waiting for the next presses.
 static void inputTask(void*) {
-  uint32_t since = 0;
+  long since = -1;   // -1: ask where the presses are up to, then wait for newer ones
   for (;;) {
     bool on;
     xSemaphoreTake(gLock, portMAX_DELAY);
@@ -312,7 +312,8 @@ static void inputTask(void*) {
     xSemaphoreGive(gLock);
     if (!on || WiFi.status() != WL_CONNECTED) { vTaskDelay(pdMS_TO_TICKS(300)); continue; }
     JsonDocument doc;
-    if (!httpGetJson(String(BASE_URL) + "/input?since=" + since, doc, 30000)) { vTaskDelay(pdMS_TO_TICKS(1000)); continue; }
+    String url = String(BASE_URL) + "/input" + (since >= 0 ? "?since=" + String(since) : String(""));
+    if (!httpGetJson(url, doc, 30000)) { vTaskDelay(pdMS_TO_TICKS(1000)); continue; }
     since = doc["seq"] | since;
     for (JsonArrayConst e : doc["ev"].as<JsonArrayConst>()) {
       InputEvent ev;

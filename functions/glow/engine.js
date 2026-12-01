@@ -359,7 +359,7 @@
   function testRun(src, paramsLua = "{}", { seconds = 4, images = [], env } = {}) {
     const e = new Engine();
     if (env) Object.assign(e.env, env);
-    let frames = 0, peak = 0, sum = 0;
+    let frames = 0, peak = 0, sum = 0, lit = 0;
     try {
       e.start(src, paramsLua, images);
       const presses = e.hasButton ? ["right", "a", "up", "left", "b", "down"] : [];
@@ -368,8 +368,9 @@
         if (presses[k] && ms % 400 < 33) { e.button(presses[k], true); e.button(presses[k], false); }
         e.frame(ms);
         frames++; sum += e.lastWork; peak = Math.max(peak, e.lastWork);
+        if (!lit) for (let i = 0; i < e.buf.length; i++) if (e.buf[i]) { lit = 1; break; }
       }
-      return { ok: true, frames, avgWork: Math.round(sum / frames), peakWork: peak, inputs: e.hasButton, engine: e };
+      return { ok: true, frames, avgWork: Math.round(sum / frames), peakWork: peak, inputs: e.hasButton, lit: Boolean(lit), engine: e };
     } catch (err) {
       return { ok: false, error: err.message, frames };
     }
