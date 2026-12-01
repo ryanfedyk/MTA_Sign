@@ -289,6 +289,71 @@ about 12 KB so the sign never holds the whole download at once. `n` is the page 
 - `m`: a message; present for 5 min after you press Send.
 - `i`: an id that goes up with each request, so the sign plays each one exactly once.
 
+## Glow: the second, programmable sign
+
+Glow is a separate sign with its own app. It uses the same 64×32 panel, driven by an
+**Adafruit Matrix Portal S3**. Everything Glow shows is a small program sent from the
+cloud: clocks, weather, drawings, photos, words, effects, and games. New kinds of things
+never need a firmware update. The MTA sign and Headway are not affected.
+
+**The Glow app:** https://us-central1-mta-transit-matrix.cloudfunctions.net/glowapp
+(add it to the home screen like Headway). It has four tabs:
+
+| Tab | What it does |
+| --- | --- |
+| **Now** | A live preview of what's on the sign, plus quick picks |
+| **Make** | **✨ Gemini** (describe anything: a game, a scene, a pet; Gemini writes the program and the cloud test-runs it before saving), **Draw** (a pixel drawing pad), **Photo** (crop any photo), **Words** (scrolling or bouncing text) |
+| **Library** | Built-in programs and everything she's made. Tap one for a live preview, its settings (colors, text, speed…), **Show on my sign**, or **✨ Change with Gemini**. **🔀 Mix** plays several in turn |
+| **Play** | A game controller. Arrows and A/B go to the sign (Snake, Pong, Sand, Fireworks, Life, and any Gemini game) |
+
+The gear opens settings: day and night brightness (night 0 turns the sign off), the
+weather location, °F/°C, time zone, and "flip tilt" if sand slides the wrong way when the
+sign is tilted. The sign's two buttons act like **A** and **B**, and its motion sensor
+lets programs react to tilting the sign.
+
+**Built-in programs:** Clock, Weather, Message, Bounce, Picture, Fireworks, Sand, Snake,
+Pong, Life, Aquarium, Hearts, Plasma, and Warp speed. They live in
+`functions/glow/programs/*.lua`. Each file starts with its name, a one-line description, and
+its default settings, and the app builds its controls from those.
+
+### One-time setup
+
+1. **Passphrase:** add a repository secret named `GLOW_APP_PIN` (Settings → Secrets and
+   variables → Actions) with her passphrase, then re-run **Test & deploy cloud function**.
+2. **Flash the board once:**
+   1. Copy `firmware/glow/secrets.example.h` to `firmware/glow/secrets.h` and fill in the
+      Wi-Fi name and password.
+   2. In the Arduino IDE, install the **esp32** board package version **3.3.12**, plus
+      **ESP32 HUB75 LED MATRIX PANEL DMA Display**, **Adafruit GFX Library**, and
+      **ArduinoJson**.
+   3. Open `firmware/glow/glow.ino`, choose the board **Adafruit MatrixPortal ESP32-S3**
+      (keep its default partition scheme and PSRAM settings), and upload.
+3. The sign shows a rainbow **GLOW** while it connects, then the clock. After that it
+   updates itself: every firmware change on `main` is built and published to the `glow-fw`
+   release, and the sign checks every 10 minutes.
+
+If a program crashes on the sign, the sign shows **OOPS** with the reason, falls back to the
+clock, and the app shows what went wrong.
+
+### How it works
+
+| Piece | Where |
+| --- | --- |
+| Program engine on the sign: Lua 5.4 with a drawing API, running at about 30 fps | `firmware/glow/glow_runtime.cpp` |
+| Firmware: Wi-Fi, cloud check-ins every 4 s, program downloads, buttons, tilt, updates | `firmware/glow/glow.ino` |
+| The same engine in JavaScript, used for the app's live previews and the cloud's test runs (matches the sign pixel for pixel) | `functions/glow/engine.js` |
+| Cloud: `/glow/sign`, `/glow/program`, `/glow/input` for the sign, and `/glowapp` for the app | `functions/glow/api.js` |
+| Gemini's instructions for writing programs | `functions/glow/gemini.js` |
+| Desktop simulator, which runs every built-in on the sign's real engine (CI attaches GIFs as `glow-previews`) | `tools/glowsim/` |
+
+The phone controller works like this:
+1. While the Play tab is open, the app tells the cloud a game is on.
+2. The sign then keeps a request open, and each press reaches it right away (about a
+   quarter second).
+
+**Check sign health** has a "glow probe" option that asks Gemini for a few programs and shows
+what it made.
+
 ## Developing
 
 ```bash
