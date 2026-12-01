@@ -79,7 +79,8 @@ async function signRoute(route, req, res, { fetchImpl = fetch } = {}) {
   if (route === "/sign") {
     const num = (v) => { const n = Number.parseInt(v, 10); return Number.isFinite(n) ? n : null; };
     const err = q.err ? String(q.err).slice(0, 160) : null;
-    if (err || Date.now() - lastTouch > 60000) {
+    // Only the sign itself (which sends its firmware version) counts as a check-in.
+    if (q.fw !== undefined && (err || Date.now() - lastTouch > 60000)) {
       lastTouch = Date.now();
       const device = { lastSeen: Date.now(), fw: num(q.fw), heap: num(q.h), psram: num(q.ps) };
       if (err) Object.assign(device, { err, errOn: String(q.on || "").slice(0, 60), errAt: Date.now() });

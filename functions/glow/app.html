@@ -1,1 +1,947 @@
-<!doctype html><title>Glow</title>/*GLOW_FONTS*/ /*GLOW_ENGINE*/
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Glow">
+<meta name="theme-color" content="#fbf7ff">
+<title>Glow</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23221a33'/%3E%3Ccircle cx='10' cy='16' r='4' fill='%23ff5fa2'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%238b5cf6'/%3E%3Ccircle cx='22' cy='16' r='4' fill='%233bb0ff'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #fbf7ff; --card: #ffffff; --ink: #2a2140; --soft: #7a6f93; --line: #ece4f7; --chip: #f4eefc;
+    --pink: #ff5fa2; --violet: #8b5cf6; --blue: #3bb0ff; --green: #2fcf8f; --amber: #ffb020;
+    --grad: linear-gradient(135deg, #ff5fa2, #8b5cf6 55%, #3bb0ff);
+    --screen: #15111d; --r: 22px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.4 ui-rounded, "SF Pro Rounded", "Nunito", system-ui, -apple-system, sans-serif; }
+  body { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  input, textarea, select { font: inherit; color: var(--ink); }
+  .hidden { display: none !important; }
+  main { max-width: 560px; margin: 0 auto; padding: calc(10px + env(safe-area-inset-top)) 16px 16px; }
+
+  header.top { display: flex; align-items: center; justify-content: space-between; margin: 4px 2px 14px; }
+  .logo { font-size: 30px; font-weight: 800; letter-spacing: -0.5px; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .status { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--soft); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #c9bfd9; }
+  .dot.on { background: var(--green); box-shadow: 0 0 0 4px #2fcf8f22; }
+  .dot.off { background: #ff7a7a; }
+  .iconbtn { width: 40px; height: 40px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); display: grid; place-items: center; }
+  .iconbtn svg { width: 20px; height: 20px; stroke: var(--ink); fill: none; stroke-width: 2; }
+
+  h1 { font-size: 26px; margin: 0 2px 12px; letter-spacing: -0.3px; }
+  h2 { font-size: 18px; margin: 0 0 10px; }
+  .sub { color: var(--soft); font-size: 14px; margin: -4px 0 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 16px; margin-bottom: 14px;
+    box-shadow: 0 6px 24px -14px #8b5cf640; }
+
+  /* LED screen */
+  .frame { background: var(--screen); border-radius: 20px; padding: 10px; box-shadow: inset 0 0 0 1px #ffffff10, 0 14px 30px -18px #2a214080; }
+  .frame canvas { display: block; width: 100%; height: auto; border-radius: 10px; }
+  .nowname { display: flex; justify-content: space-between; align-items: baseline; margin: 12px 4px 0; }
+  .nowname b { font-size: 19px; }
+  .nowname span { font-size: 13px; color: var(--soft); }
+
+  /* buttons */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 16px; padding: 14px 18px;
+    font-weight: 700; background: var(--grad); color: #fff; width: 100%; box-shadow: 0 8px 20px -10px #8b5cf6aa; }
+  .btn:disabled { opacity: .5; }
+  .btn.soft { background: var(--chip); color: var(--ink); box-shadow: none; }
+  .btn.small { padding: 10px 14px; border-radius: 13px; font-size: 15px; width: auto; }
+  .row { display: flex; gap: 10px; }
+  .row > * { flex: 1; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
+  .chip { border: 1px solid var(--line); background: var(--chip); border-radius: 99px; padding: 7px 12px; font-size: 14px; }
+  .chip.sel { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .seg { display: flex; background: var(--chip); border-radius: 15px; padding: 4px; gap: 4px; margin-bottom: 14px; }
+  .seg button { flex: 1; border: 0; background: transparent; padding: 9px 4px; border-radius: 11px; font-weight: 650; font-size: 14px; color: var(--soft); }
+  .seg button.sel { background: var(--card); color: var(--ink); box-shadow: 0 2px 8px -4px #2a214055; }
+
+  /* tiles */
+  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; text-align: left; padding: 0; position: relative; }
+  .tile .thumb { background: var(--screen); padding: 6px; }
+  .tile canvas { display: block; width: 100%; image-rendering: pixelated; border-radius: 6px; }
+  .tile .nm { padding: 9px 11px 11px; font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile .badge { position: absolute; top: 10px; right: 10px; background: var(--green); color: #fff; font-size: 11px; font-weight: 800; border-radius: 99px; padding: 2px 8px; }
+  .tile.pick { outline: 3px solid var(--violet); outline-offset: -3px; }
+  .tile .check { position: absolute; top: 10px; left: 10px; width: 24px; height: 24px; border-radius: 50%; background: #ffffffdd; border: 2px solid var(--violet); }
+  .tile.pick .check { background: var(--violet); box-shadow: inset 0 0 0 4px #fff; }
+  .empty { color: var(--soft); font-size: 14px; padding: 6px 2px 2px; }
+
+  /* sheet (details) */
+  .sheet-bg { position: fixed; inset: 0; background: #2a214055; z-index: 20; display: flex; align-items: flex-end; justify-content: center; }
+  .sheet { background: var(--bg); width: 100%; max-width: 560px; border-radius: 26px 26px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom));
+    max-height: 92vh; overflow: auto; animation: up .22s ease-out; }
+  @keyframes up { from { transform: translateY(40px); opacity: .4; } }
+  .sheet .grab { width: 44px; height: 5px; border-radius: 3px; background: #d8cfe6; margin: -6px auto 12px; }
+  .field { margin: 12px 0; }
+  .field label { display: block; font-weight: 700; font-size: 14px; margin-bottom: 6px; }
+  .field input[type=text], .field textarea, .field select { width: 100%; border: 1px solid var(--line); background: var(--card); border-radius: 14px; padding: 12px; }
+  .field textarea { min-height: 92px; resize: vertical; }
+  .toggle { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; }
+  .switch { position: relative; width: 50px; height: 30px; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch i { position: absolute; inset: 0; background: #e3dbef; border-radius: 99px; transition: .2s; }
+  .switch i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: .2s; box-shadow: 0 1px 3px #0003; }
+  .switch input:checked + i { background: var(--violet); }
+  .switch input:checked + i::after { transform: translateX(20px); }
+  input[type=range] { width: 100%; accent-color: var(--violet); }
+  input[type=color] { width: 44px; height: 36px; border: 0; background: none; padding: 0; }
+  .colors { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .sw { width: 32px; height: 32px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 1px var(--line); }
+  .sw.sel { box-shadow: 0 0 0 3px var(--ink); }
+
+  /* drawing */
+  .paper { touch-action: none; background: var(--screen); border-radius: 14px; padding: 6px; }
+  .paper canvas { width: 100%; display: block; image-rendering: pixelated; border-radius: 6px; }
+  .tools { display: flex; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
+  .tool { border: 1px solid var(--line); background: var(--card); border-radius: 13px; padding: 9px 12px; font-weight: 650; font-size: 14px; }
+  .tool.sel { background: var(--ink); color: #fff; }
+
+  /* controller */
+  .pad { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 14px; user-select: none; -webkit-user-select: none; }
+  .dpad { display: grid; grid-template-columns: repeat(3, 54px); grid-template-rows: repeat(3, 54px); gap: 5px; }
+  .key { border: 0; border-radius: 18px; background: var(--card); box-shadow: 0 5px 0 #d9cfe8, 0 0 0 1px var(--line); font-size: 24px; font-weight: 800; touch-action: none; }
+  .key:active, .key.down { transform: translateY(4px); box-shadow: 0 1px 0 #d9cfe8, 0 0 0 1px var(--line); }
+  .ab { display: flex; gap: 10px; align-items: center; padding-right: 4px; }
+  .ab .key { width: 66px; height: 66px; border-radius: 50%; color: #fff; }
+  .ab .a { background: var(--pink); box-shadow: 0 5px 0 #c43c7a; }
+  .ab .b { background: var(--blue); box-shadow: 0 5px 0 #1f7fc0; margin-top: 46px; }
+
+  nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; background: #ffffffee; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border-top: 1px solid var(--line); display: flex; justify-content: center; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); z-index: 10; }
+  nav.tabs a { flex: 1; max-width: 120px; text-align: center; text-decoration: none; color: var(--soft); font-size: 12px; font-weight: 700; padding: 6px 0; }
+  nav.tabs a svg { display: block; margin: 0 auto 3px; width: 26px; height: 26px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  nav.tabs a.sel { color: var(--violet); }
+
+  #toast { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(20px); opacity: 0;
+    background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 14px; font-size: 14px; transition: .25s; z-index: 40; pointer-events: none; max-width: 90vw; text-align: center; }
+  #toast.show { opacity: 1; transform: translateX(-50%); }
+  .spin { width: 18px; height: 18px; border: 3px solid #ffffff66; border-top-color: #fff; border-radius: 50%; animation: sp 1s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  .gate { min-height: 80vh; display: grid; place-items: center; text-align: center; }
+  .gate .card { width: 100%; max-width: 380px; }
+  .err { color: #e0446a; font-size: 14px; min-height: 20px; margin-top: 8px; }
+  .kv { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+  .kv:last-child { border-bottom: 0; }
+  .kv span:last-child { color: var(--soft); text-align: right; }
+  .hint { color: var(--soft); font-size: 13px; }
+  .warnbox { background: #fff1f4; border: 1px solid #ffd0dc; color: #b02a52; border-radius: 14px; padding: 10px 12px; font-size: 14px; margin-bottom: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <!-- passphrase -->
+  <div class="gate hidden" id="gate">
+    <div class="card">
+      <div class="logo" style="font-size:44px">Glow</div>
+      <p class="sub" style="margin:4px 0 16px">Your sign, your way. Enter the passphrase to start.</p>
+      <div class="field"><input type="text" id="pin" placeholder="Passphrase" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+      <button class="btn" id="unlock">Let's go</button>
+      <div class="err" id="gateErr"></div>
+    </div>
+  </div>
+
+  <div id="ui" class="hidden">
+    <header class="top">
+      <div class="logo">Glow</div>
+      <div style="display:flex;align-items:center;gap:12px">
+        <div class="status"><span class="dot" id="dot"></span><span id="statusText">…</span></div>
+        <button class="iconbtn" id="openSettings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></button>
+      </div>
+    </header>
+
+    <!-- NOW -->
+    <section data-page="now">
+      <div class="card">
+        <div class="frame"><canvas id="nowCv" width="650" height="330"></canvas></div>
+        <div class="nowname"><b id="nowName">…</b><span id="nowMode"></span></div>
+      </div>
+      <div class="warnbox hidden" id="errBox"></div>
+      <div class="card">
+        <h2>Quick picks</h2>
+        <div class="grid" id="quick"></div>
+      </div>
+    </section>
+
+    <!-- MAKE -->
+    <section data-page="make" class="hidden">
+      <h1>Make something</h1>
+      <div class="seg" id="makeSeg">
+        <button data-v="gemini" class="sel">✨ Gemini</button><button data-v="draw">Draw</button><button data-v="photo">Photo</button><button data-v="words">Words</button>
+      </div>
+
+      <div data-make="gemini">
+        <div class="card">
+          <h2>Describe it, Gemini builds it</h2>
+          <p class="sub">Anything: a game, a scene, a pet, a countdown. Gemini writes a program for your sign.</p>
+          <div class="field"><textarea id="prompt" maxlength="600" placeholder="A cat that chases falling stars, and you steer the cat with the arrows"></textarea></div>
+          <div class="chips" id="ideas"></div>
+          <button class="btn" id="gen">✨ Make it</button>
+          <div class="hint" id="genNote" style="margin-top:8px"></div>
+        </div>
+        <div class="card hidden" id="genResult">
+          <div class="frame"><canvas id="genCv" width="650" height="330"></canvas></div>
+          <div class="nowname"><b id="genName"></b><span></span></div>
+          <p class="sub" id="genAbout" style="margin:6px 4px 12px"></p>
+          <div class="row"><button class="btn" id="genPlay">Show on my sign</button></div>
+          <div class="field" style="margin-top:14px"><label>Change something?</label><input type="text" id="tweak" placeholder="Make it faster, add a rainbow, use bigger letters…"></div>
+          <button class="btn soft" id="tweakGo">Change it</button>
+        </div>
+      </div>
+
+      <div data-make="draw" class="hidden">
+        <div class="card">
+          <div class="paper" id="paper"><canvas id="drawCv" width="64" height="32"></canvas></div>
+          <div class="tools">
+            <button class="tool sel" data-tool="pen">✏️ Pen</button><button class="tool" data-tool="big">🖌 Big</button><button class="tool" data-tool="fill">🪣 Fill</button><button class="tool" data-tool="erase">🧽 Erase</button>
+            <button class="tool" id="undo">↩︎ Undo</button><button class="tool" id="wipe">🗑 Clear</button>
+          </div>
+          <div class="colors" id="drawColors"></div>
+          <div class="toggle" style="margin-top:10px"><span>✨ Sparkles</span><label class="switch"><input type="checkbox" id="drawSparkle"><i></i></label></div>
+          <div class="field"><label>Name</label><input type="text" id="drawName" maxlength="40" placeholder="My drawing"></div>
+          <button class="btn" id="drawSave">Save &amp; show on sign</button>
+        </div>
+      </div>
+
+      <div data-make="photo" class="hidden">
+        <div class="card">
+          <label class="btn soft" style="margin-bottom:12px">📷 Choose a photo<input type="file" id="photoFile" accept="image/*" class="hidden"></label>
+          <div id="photoBox" class="hidden">
+            <div class="paper" id="cropper"><canvas id="photoCv" width="64" height="32"></canvas></div>
+            <p class="hint">Drag to move · pinch or slide to zoom</p>
+            <input type="range" id="photoZoom" min="1" max="5" step="0.01" value="1">
+            <div class="toggle"><span>✨ Sparkles</span><label class="switch"><input type="checkbox" id="photoSparkle"><i></i></label></div>
+            <div class="field"><label>Name</label><input type="text" id="photoName" maxlength="40" placeholder="My photo"></div>
+            <button class="btn" id="photoSave">Save &amp; show on sign</button>
+          </div>
+        </div>
+      </div>
+
+      <div data-make="words" class="hidden">
+        <div class="card">
+          <div class="field"><label>What should it say?</label><input type="text" id="wordsText" maxlength="60" placeholder="Happy birthday!"></div>
+          <div class="seg" id="wordsStyle"><button data-v="scroll" class="sel">Scroll</button><button data-v="bounce">Bounce</button></div>
+          <div class="toggle"><span>🌈 Rainbow</span><label class="switch"><input type="checkbox" id="wordsRainbow" checked><i></i></label></div>
+          <div class="colors" id="wordsColors" style="margin:8px 0 14px"></div>
+          <div class="frame"><canvas id="wordsCv" width="650" height="330"></canvas></div>
+          <button class="btn" id="wordsSave" style="margin-top:14px">Save &amp; show on sign</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- LIBRARY -->
+    <section data-page="library" class="hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <h1>Library</h1>
+        <button class="btn small soft" id="mixBtn">🔀 Mix</button>
+      </div>
+      <div class="card hidden" id="mixBar">
+        <h2>Play a mix</h2>
+        <p class="sub" style="margin:0 0 10px">Tap the ones you want, then choose how long each plays.</p>
+        <div class="seg" id="mixEvery"><button data-v="30">30 s</button><button data-v="60" class="sel">1 min</button><button data-v="300">5 min</button><button data-v="900">15 min</button></div>
+        <div class="row"><button class="btn soft" id="mixCancel">Cancel</button><button class="btn" id="mixGo">Play mix</button></div>
+      </div>
+      <h2 style="margin:6px 2px 10px">Mine</h2>
+      <div class="grid" id="mine"></div>
+      <div class="empty" id="mineEmpty">Things you make show up here.</div>
+      <h2 style="margin:22px 2px 10px">Ready to go</h2>
+      <div class="grid" id="builtins"></div>
+    </section>
+
+    <!-- PLAY -->
+    <section data-page="play" class="hidden">
+      <h1>Play</h1>
+      <div class="chips" id="games"></div>
+      <div class="card">
+        <div class="frame"><canvas id="playCv" width="650" height="330"></canvas></div>
+        <p class="hint" style="margin:10px 4px 0" id="playHint">Pick a game above. Your presses go to the sign, and the preview here plays along.</p>
+        <div class="pad">
+          <div class="dpad">
+            <span></span><button class="key" data-k="up">▲</button><span></span>
+            <button class="key" data-k="left">◀</button><span></span><button class="key" data-k="right">▶</button>
+            <span></span><button class="key" data-k="down">▼</button><span></span>
+          </div>
+          <div class="ab"><button class="key b" data-k="b">B</button><button class="key a" data-k="a">A</button></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<nav class="tabs hidden" id="tabs">
+  <a href="#now" data-tab="now"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="3"/><circle cx="8" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="16" cy="12" r="1"/></svg>Now</a>
+  <a href="#make" data-tab="make"><svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg>Make</a>
+  <a href="#library" data-tab="library"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg>Library</a>
+  <a href="#play" data-tab="play"><svg viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="13.5" r="1"/></svg>Play</a>
+</nav>
+
+<div id="sheetRoot"></div>
+<div id="toast"></div>
+
+<script>document.write('<script src="' + location.pathname.replace(/\/+$/, "") + '/fengari.js"><\/script>');</script>
+<script>/*GLOW_FONTS*/</script>
+<script>/*GLOW_ENGINE*/</script>
+<script>
+"use strict";
+const BASE = location.pathname.replace(/\/+$/, "").replace(/\/index\.html$/, "");
+const $ = (id) => document.getElementById(id);
+const W = 64, H = 32;
+let PIN = localStorage.getItem("glowPin") || "";
+let STATE = null, WEATHER = null;
+
+// ---------------------------------------------------------------------------
+// basics
+// ---------------------------------------------------------------------------
+async function api(path, body) {
+  const res = await fetch(BASE + "/api/" + path, {
+    method: body ? "POST" : "GET",
+    headers: { "x-glow-pin": PIN, ...(body ? { "content-type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401) { showGate("That passphrase didn't work."); throw new Error("locked"); }
+  if (!res.ok) throw new Error(data.error || "Something went wrong");
+  return data;
+}
+function toast(t) { const el = $("toast"); el.textContent = t; el.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), 2400); }
+const hex = (c) => "#" + c.toString(16).padStart(6, "0");
+const unhex = (s) => parseInt(String(s).replace("#", ""), 16) || 0;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+// ---------------------------------------------------------------------------
+// LED screens: every preview runs the sign's real engine (GlowEngine)
+// ---------------------------------------------------------------------------
+function toLua(v) {
+  if (v === null || v === undefined) return "nil";
+  if (typeof v === "boolean") return v ? "true" : "false";
+  if (typeof v === "number") return Number.isFinite(v) ? String(Number.isInteger(v) ? v : Number(v.toFixed(6))) : "0";
+  if (typeof v === "string") return '"' + v.normalize("NFKD").replace(/[^\x20-\x7E]/g, "").replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+  if (Array.isArray(v)) return "{" + v.map(toLua).join(", ") + "}";
+  return "{" + Object.entries(v).map(([k, x]) => (/^[A-Za-z_]\w*$/.test(k) ? k : "[" + toLua(k) + "]") + " = " + toLua(x)).join(", ") + "}";
+}
+function decodeImages(list) {
+  return (list || []).map((im) => {
+    const px = Uint8Array.from(atob(im.px), (c) => c.charCodeAt(0));
+    const a = im.a ? Uint8Array.from(atob(im.a), (c) => c.charCodeAt(0)) : null;
+    const out = { name: im.n || "main", w: im.w, h: im.h, px: new Uint16Array(im.w * im.h), alpha: a ? new Uint8Array(im.w * im.h) : null };
+    for (let i = 0; i < im.w * im.h; i++) { out.px[i] = px[i * 2] | (px[i * 2 + 1] << 8); if (a) out.alpha[i] = (a[i >> 3] >> (i & 7)) & 1; }
+    return out;
+  });
+}
+function envFor(e) {
+  if (WEATHER) e.env.weather = { temp: WEATHER.t, hi: WEATHER.hi, lo: WEATHER.lo, code: WEATHER.c, desc: WEATHER.d, day: WEATHER.day !== 0, unit: WEATHER.u };
+  else e.env.weather = { temp: 64, hi: 70, lo: 55, code: 1, desc: "Sunny", day: true, unit: "F" };
+}
+
+// A Screen draws a program into a canvas, as round LEDs (big) or crisp pixels (small).
+class Screen {
+  constructor(cv, { leds = true } = {}) { this.cv = cv; this.leds = leds; this.e = null; this.err = null; this.t0 = 0; }
+  load(prog) {
+    this.e = new GlowEngine.Engine();
+    envFor(this.e);
+    this.err = null;
+    try { this.e.start(prog.src, toLua(prog.params || {}), decodeImages(prog.images)); this.t0 = performance.now(); }
+    catch (err) { this.err = err.message; this.e = null; }
+    this.paint();
+  }
+  press(name, down) { try { this.e && this.e.button(name, down); } catch (err) { this.err = err.message; this.e = null; } }
+  tick(now) {
+    if (!this.e) return;
+    try { this.e.frame(now - this.t0); } catch (err) { this.err = err.message; this.e = null; }
+    this.paint();
+  }
+  paint() {
+    const ctx = this.cv.getContext("2d"), buf = this.e ? this.e.buf : null;
+    if (!this.leds) {
+      const img = ctx.createImageData(W, H);
+      for (let i = 0; i < W * H; i++) { const c = buf ? buf[i] : 0; img.data[i * 4] = c >> 16; img.data[i * 4 + 1] = (c >> 8) & 255; img.data[i * 4 + 2] = c & 255; img.data[i * 4 + 3] = 255; }
+      ctx.putImageData(img, 0, 0);
+      return;
+    }
+    const cell = this.cv.width / W, r = cell * 0.38;
+    ctx.fillStyle = "#15111d"; ctx.fillRect(0, 0, this.cv.width, this.cv.height);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const c = buf ? buf[y * W + x] : 0;
+      ctx.fillStyle = c ? "rgb(" + (c >> 16) + "," + ((c >> 8) & 255) + "," + (c & 255) + ")" : "#221c2c";
+      ctx.beginPath(); ctx.arc(cell * (x + 0.5), cell * (y + 0.5), r, 0, 7); ctx.fill();
+    }
+    if (this.err) {
+      ctx.fillStyle = "#15111dee"; ctx.fillRect(0, 0, this.cv.width, this.cv.height);
+      ctx.fillStyle = "#ff8fb1"; ctx.font = "600 22px ui-rounded, system-ui"; ctx.fillText("Oops: " + this.err.slice(0, 60), 18, this.cv.height / 2);
+    }
+  }
+}
+const screens = new Set();
+function watch(s) { screens.add(s); return s; }
+let lastPaint = 0;
+function loop(now) {
+  if (now - lastPaint > 45) {
+    lastPaint = now;
+    for (const s of screens) {
+      if (!document.body.contains(s.cv)) { screens.delete(s); continue; }
+      if (s.cv.offsetParent !== null) s.tick(now);   // only what's visible
+    }
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// Thumbnails: run a program for a moment and keep a still frame.
+function thumb(prog, cv) {
+  const e = new GlowEngine.Engine(); envFor(e);
+  const ctx = cv.getContext("2d");
+  try {
+    e.start(prog.src, toLua(prog.params || {}), decodeImages(prog.images));
+    for (let ms = 0; ms <= 3000; ms += 100) e.frame(ms);
+  } catch (err) { /* draw what we have */ }
+  const img = ctx.createImageData(W, H);
+  for (let i = 0; i < W * H; i++) { const c = e.buf[i]; img.data[i * 4] = c >> 16; img.data[i * 4 + 1] = (c >> 8) & 255; img.data[i * 4 + 2] = c & 255; img.data[i * 4 + 3] = 255; }
+  ctx.putImageData(img, 0, 0);
+}
+
+// Programs by id: built-ins ("b:clock") and her creations.
+function program(id) {
+  if (!STATE) return null;
+  if (id.startsWith("b:")) {
+    const b = STATE.builtins.find((x) => x.id === id);
+    return b && { id, name: b.name, about: b.about, src: b.src, params: { ...b.defaults, ...(STATE.builtinParams[b.program] || {}) }, images: [], builtin: b };
+  }
+  const it = STATE.items.find((x) => x.id === id);
+  if (!it) return null;
+  const b = it.program ? STATE.builtins.find((x) => x.program === it.program) : null;
+  return { id, name: it.name, about: it.about, src: b ? b.src : it.src, params: b ? { ...b.defaults, ...it.params } : it.params, images: it.images, item: it, builtin: b };
+}
+
+// ---------------------------------------------------------------------------
+// load + header
+// ---------------------------------------------------------------------------
+function showGate(msg) { $("gate").classList.remove("hidden"); $("ui").classList.add("hidden"); $("tabs").classList.add("hidden"); $("gateErr").textContent = msg || ""; }
+$("unlock").onclick = async () => {
+  PIN = $("pin").value.trim();
+  try { await load(); localStorage.setItem("glowPin", PIN); } catch (e) { if (e.message !== "locked") $("gateErr").textContent = e.message; }
+};
+$("pin").onkeydown = (e) => { if (e.key === "Enter") $("unlock").click(); };
+
+async function load() {
+  STATE = await api("state");
+  $("gate").classList.add("hidden"); $("ui").classList.remove("hidden"); $("tabs").classList.remove("hidden");
+  if (!WEATHER && STATE.settings.location) api("weather").then((d) => { WEATHER = d.weather; }).catch(() => {});
+  renderAll();
+}
+async function refresh() { try { STATE = await api("state"); renderStatus(); renderNow(); } catch (e) { /* offline */ } }
+setInterval(() => { if (!document.hidden && STATE) refresh(); }, 15000);
+
+function renderStatus() {
+  const d = STATE.device;
+  const online = d && d.secondsAgo < 120;
+  $("dot").className = "dot " + (!d ? "" : online ? "on" : "off");
+  $("statusText").textContent = !d ? "Sign not set up yet" : online ? "Sign is on" : "Sign offline";
+  const box = $("errBox");
+  if (d && d.err && Date.now() - d.errAt < 10 * 60 * 1000) {
+    const p = program(d.errOn || "");
+    box.textContent = `"${p ? p.name : "A program"}" hit a snag on the sign: ${d.err}. The sign is showing the clock instead.`;
+    box.classList.remove("hidden");
+  } else box.classList.add("hidden");
+}
+
+function renderAll() { renderStatus(); renderNow(); renderLibrary(); renderGames(); renderIdeas(); renderDrawColors(); renderWords(); }
+
+// ---------------------------------------------------------------------------
+// NOW
+// ---------------------------------------------------------------------------
+const nowScreen = watch(new Screen($("nowCv")));
+let nowShown = null;
+function renderNow() {
+  const id = STATE.playing.now;
+  const p = program(id);
+  const key = id + ":" + STATE.playing.v;
+  if (key !== nowShown && p) { nowShown = key; nowScreen.load(p); }
+  $("nowName").textContent = p ? p.name : "…";
+  $("nowMode").textContent = STATE.playing.mode === "list" ? `Mix of ${STATE.playing.list.length} · every ${fmtEvery(STATE.playing.every)}` : "On your sign now";
+  const quick = $("quick"); quick.innerHTML = "";
+  const picks = [...STATE.items.slice(0, 2).map((i) => i.id), "b:clock", "b:weather", "b:fireworks", "b:sand", "b:aquarium", "b:plasma"].slice(0, 6);
+  for (const pid of picks) quick.appendChild(tile(pid, () => play(pid)));
+}
+const fmtEvery = (s) => (s < 60 ? s + " s" : s / 60 + " min");
+
+async function play(id) {
+  try { await api("play", { id }); toast("Sending to your sign ✨"); await refresh(); renderLibrary(); }
+  catch (e) { if (e.message !== "locked") toast(e.message); }
+}
+
+function tile(id, onclick) {
+  const p = program(id);
+  const el = document.createElement("button");
+  el.className = "tile";
+  el.innerHTML = '<div class="thumb"><canvas width="64" height="32"></canvas></div><div class="nm"></div>';
+  el.querySelector(".nm").textContent = p ? p.name : id;
+  if (p) setTimeout(() => thumb(p, el.querySelector("canvas")), 0);
+  const playingNow = STATE.playing.mode === "one" ? STATE.playing.id === id : STATE.playing.list.includes(id);
+  if (playingNow) { const b = document.createElement("span"); b.className = "badge"; b.textContent = "ON"; el.appendChild(b); }
+  el.onclick = onclick;
+  return el;
+}
+
+// ---------------------------------------------------------------------------
+// LIBRARY (+ details sheet)
+// ---------------------------------------------------------------------------
+let mixing = false, mixPick = [], mixEvery = 60;
+function renderLibrary() {
+  const mine = $("mine"), bi = $("builtins");
+  mine.innerHTML = ""; bi.innerHTML = "";
+  $("mineEmpty").classList.toggle("hidden", STATE.items.length > 0);
+  const add = (wrap, id) => {
+    const t = tile(id, () => mixing ? toggleMix(id, t) : openDetails(id));
+    if (mixing) { const c = document.createElement("span"); c.className = "check"; t.appendChild(c); t.classList.toggle("pick", mixPick.includes(id)); }
+    wrap.appendChild(t);
+  };
+  for (const it of STATE.items) add(mine, it.id);
+  for (const b of STATE.builtins) add(bi, b.id);
+  $("mixBar").classList.toggle("hidden", !mixing);
+  $("mixBtn").textContent = mixing ? "Done" : "🔀 Mix";
+}
+function toggleMix(id, el) {
+  mixPick = mixPick.includes(id) ? mixPick.filter((x) => x !== id) : [...mixPick, id];
+  el.classList.toggle("pick", mixPick.includes(id));
+  $("mixGo").textContent = mixPick.length ? `Play ${mixPick.length} in a mix` : "Play mix";
+}
+$("mixBtn").onclick = () => { mixing = !mixing; mixPick = STATE.playing.mode === "list" ? [...STATE.playing.list] : []; renderLibrary(); };
+$("mixCancel").onclick = () => { mixing = false; renderLibrary(); };
+segment("mixEvery", (v) => { mixEvery = Number(v); });
+$("mixGo").onclick = async () => {
+  if (!mixPick.length) return toast("Tap a few things first");
+  try { await api("playlist", { ids: mixPick, every: mixEvery }); mixing = false; toast("Mix is playing 🔀"); await refresh(); renderLibrary(); }
+  catch (e) { toast(e.message); }
+};
+
+function sheet(html) {
+  const root = $("sheetRoot");
+  root.innerHTML = `<div class="sheet-bg"><div class="sheet"><div class="grab"></div>${html}</div></div>`;
+  const bg = root.querySelector(".sheet-bg");
+  bg.onclick = (e) => { if (e.target === bg) closeSheet(); };
+  return root.querySelector(".sheet");
+}
+function closeSheet() { $("sheetRoot").innerHTML = ""; }
+
+function openDetails(id) {
+  const p = program(id);
+  if (!p) return;
+  const s = sheet(`
+    <div class="frame"><canvas width="650" height="330"></canvas></div>
+    <div class="nowname"><b>${esc(p.name)}</b><span></span></div>
+    <p class="sub" style="margin:6px 4px 10px">${esc(p.about || (p.item && p.item.prompt) || "")}</p>
+    <div class="params"></div>
+    <button class="btn" data-a="play">Show on my sign</button>
+    <div class="row" style="margin-top:10px">
+      ${STATE.geminiReady ? '<button class="btn soft" data-a="remix">✨ Change with Gemini</button>' : ""}
+      ${p.item ? '<button class="btn soft" data-a="del">Delete</button>' : ""}
+    </div>`);
+  const scr = watch(new Screen(s.querySelector("canvas")));
+  scr.load(p);
+  const params = { ...p.params };
+  const defaults = p.builtin ? p.builtin.defaults : {};
+  const box = s.querySelector(".params");
+  let saveT = null;
+  const changed = () => {
+    scr.load({ ...p, params });
+    clearTimeout(saveT);
+    saveT = setTimeout(async () => {
+      try {
+        if (p.item) await api("items/update", { id: p.item.id, params });
+        else await api("builtin", { program: p.builtin.program, params });
+        STATE = await api("state");
+      } catch (e) { toast(e.message); }
+    }, 500);
+  };
+  for (const [k, d] of Object.entries(defaults)) {
+    if (k === "image") continue;
+    const label = k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase()).replace("Hour24", "24-hour clock");
+    const f = document.createElement("div"); f.className = "field";
+    if (typeof d === "boolean") {
+      f.innerHTML = `<div class="toggle"><span>${esc(label)}</span><label class="switch"><input type="checkbox"><i></i></label></div>`;
+      const i = f.querySelector("input"); i.checked = Boolean(params[k]); i.onchange = () => { params[k] = i.checked; changed(); };
+    } else if (typeof d === "number" && /color/i.test(k)) {
+      f.innerHTML = `<label>${esc(label)}</label><div class="colors"></div>`;
+      colorRow(f.querySelector(".colors"), params[k], (c) => { params[k] = c; changed(); });
+    } else if (typeof d === "number") {
+      const max = d > 10 ? d * 3 : 5;
+      f.innerHTML = `<label>${esc(label)}</label><input type="range" min="${d > 10 ? 1 : 0.2}" max="${max}" step="${d > 10 ? 1 : 0.1}">`;
+      const i = f.querySelector("input"); i.value = params[k]; i.oninput = () => { params[k] = Number(i.value); changed(); };
+    } else if (typeof d === "string") {
+      if (k === "font") {
+        f.innerHTML = `<label>Letters</label><div class="seg"><button data-v="big">Big</button><button data-v="normal">Medium</button><button data-v="tiny">Tiny</button></div>`;
+        f.querySelectorAll("button").forEach((b) => { b.classList.toggle("sel", b.dataset.v === params[k]); b.onclick = () => { f.querySelectorAll("button").forEach((x) => x.classList.toggle("sel", x === b)); params[k] = b.dataset.v; changed(); }; });
+      } else {
+        f.innerHTML = `<label>${esc(label)}</label><input type="text" maxlength="60">`;
+        const i = f.querySelector("input"); i.value = params[k]; i.oninput = () => { params[k] = i.value; changed(); };
+      }
+    }
+    box.appendChild(f);
+  }
+  s.querySelector('[data-a="play"]').onclick = async () => { await play(id); closeSheet(); };
+  const del = s.querySelector('[data-a="del"]');
+  if (del) del.onclick = async () => {
+    if (!confirm(`Delete "${p.name}"?`)) return;
+    try { await api("items/delete", { id }); STATE = await api("state"); renderAll(); closeSheet(); toast("Deleted"); } catch (e) { toast(e.message); }
+  };
+  const remix = s.querySelector('[data-a="remix"]');
+  if (remix) remix.onclick = () => { closeSheet(); location.hash = "#make"; setMake("gemini"); geminiBase = id; $("prompt").placeholder = `How should "${p.name}" change?`; $("prompt").focus(); };
+}
+
+// ---------------------------------------------------------------------------
+// MAKE: Gemini
+// ---------------------------------------------------------------------------
+const IDEAS = ["A unicorn running over rainbows", "Catch the falling stars game", "Countdown to my birthday", "Underwater with jellyfish", "A pet hamster that sleeps at night", "Space invaders"];
+function renderIdeas() {
+  const box = $("ideas"); box.innerHTML = "";
+  for (const q of IDEAS) { const c = document.createElement("button"); c.className = "chip"; c.textContent = q; c.onclick = () => { $("prompt").value = q; }; box.appendChild(c); }
+  $("gen").disabled = !STATE.geminiReady;
+  if (!STATE.geminiReady) $("genNote").textContent = "Gemini isn't connected yet (ask a grown-up to add the key).";
+}
+let geminiBase = null, made = null;
+const genScreen = watch(new Screen($("genCv")));
+async function generate(prompt, base) {
+  const btn = $("gen"); btn.disabled = true; $("tweakGo").disabled = true;
+  btn.innerHTML = '<span class="spin"></span> Gemini is building it…';
+  $("genNote").textContent = "This usually takes 20–60 seconds.";
+  try {
+    const d = await api("generate", { prompt, ...(base ? { base } : {}) });
+    STATE = await api("state");
+    made = d.item;
+    $("genResult").classList.remove("hidden");
+    $("genName").textContent = made.name; $("genAbout").textContent = made.about || "";
+    genScreen.load(program(made.id));
+    $("genNote").textContent = "Saved to your Library.";
+    renderLibrary();
+    $("genResult").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (e) { if (e.message !== "locked") $("genNote").textContent = e.message; }
+  finally { btn.disabled = !STATE.geminiReady; $("tweakGo").disabled = false; btn.textContent = "✨ Make it"; }
+}
+$("gen").onclick = () => {
+  const p = $("prompt").value.trim();
+  if (!p) return $("prompt").focus();
+  generate(p, geminiBase); geminiBase = null; $("prompt").placeholder = "A cat that chases falling stars, and you steer the cat with the arrows";
+};
+$("genPlay").onclick = () => made && play(made.id);
+$("tweakGo").onclick = () => { const t = $("tweak").value.trim(); if (t && made) { generate(t, made.id); $("tweak").value = ""; } };
+
+// ---------------------------------------------------------------------------
+// MAKE: shared helpers
+// ---------------------------------------------------------------------------
+const PALETTE = [0xffffff, 0xff3b30, 0xff8a00, 0xffd60a, 0x34c759, 0x00c7be, 0x0a84ff, 0x5e5ce6, 0xbf5af2, 0xff5fa2, 0xa2845e, 0x8e8e93];
+function colorRow(box, current, onPick) {
+  box.innerHTML = "";
+  for (const c of PALETTE) {
+    const b = document.createElement("button"); b.className = "sw" + (c === current ? " sel" : ""); b.style.background = hex(c);
+    b.onclick = () => { box.querySelectorAll(".sw").forEach((x) => x.classList.remove("sel")); b.classList.add("sel"); onPick(c); };
+    box.appendChild(b);
+  }
+  const custom = document.createElement("input"); custom.type = "color"; custom.value = hex(current || 0xffffff);
+  custom.oninput = () => { box.querySelectorAll(".sw").forEach((x) => x.classList.remove("sel")); onPick(unhex(custom.value)); };
+  box.appendChild(custom);
+}
+function segment(id, onPick) {
+  const el = $(id);
+  el.querySelectorAll("button").forEach((b) => b.onclick = () => { el.querySelectorAll("button").forEach((x) => x.classList.toggle("sel", x === b)); onPick(b.dataset.v); });
+}
+// RGB pixels (+ which are used) -> the sign's picture format (RGB565 + 1-bit transparency)
+function encodeImage(rgb, used, w = W, h = H) {
+  const px = new Uint8Array(w * h * 2), a = new Uint8Array(Math.ceil((w * h) / 8));
+  let anyClear = false;
+  for (let i = 0; i < w * h; i++) {
+    const c = rgb[i], v = ((c >> 8) & 0xf800) | ((c >> 5) & 0x07e0) | ((c & 0xff) >> 3);
+    px[i * 2] = v & 255; px[i * 2 + 1] = v >> 8;
+    if (!used || used[i]) a[i >> 3] |= 1 << (i & 7); else anyClear = true;
+  }
+  const b64 = (u) => btoa(String.fromCharCode(...u));
+  return { n: "main", w, h, px: b64(px), ...(anyClear ? { a: b64(a) } : {}) };
+}
+function setMake(v) {
+  document.querySelectorAll("#makeSeg button").forEach((b) => b.classList.toggle("sel", b.dataset.v === v));
+  document.querySelectorAll("[data-make]").forEach((el) => el.classList.toggle("hidden", el.dataset.make !== v));
+}
+segment("makeSeg", setMake);
+async function saveAndPlay(body, msg) {
+  try {
+    const d = await api("items/create", { ...body, play: true });
+    STATE = await api("state");
+    renderAll(); toast(msg || "Saved and sent to your sign ✨");
+    return d.item;
+  } catch (e) { if (e.message !== "locked") toast(e.message); }
+}
+
+// ---------------------------------------------------------------------------
+// MAKE: Draw
+// ---------------------------------------------------------------------------
+const draw = { rgb: new Uint32Array(W * H), used: new Uint8Array(W * H), color: 0xff5fa2, tool: "pen", undo: [] };
+function renderDrawColors() { colorRow($("drawColors"), draw.color, (c) => { draw.color = c; if (draw.tool === "erase") setTool("pen"); }); paintDraw(); }
+function setTool(t) { draw.tool = t; document.querySelectorAll("[data-tool]").forEach((b) => b.classList.toggle("sel", b.dataset.tool === t)); }
+document.querySelectorAll("[data-tool]").forEach((b) => b.onclick = () => setTool(b.dataset.tool));
+function paintDraw() {
+  const cv = $("drawCv"), ctx = cv.getContext("2d"), img = ctx.createImageData(W, H);
+  for (let i = 0; i < W * H; i++) {
+    const on = draw.used[i], c = draw.rgb[i], x = i % W, y = (i / W) | 0;
+    const grid = (x + y) % 2 ? 26 : 32;
+    img.data[i * 4] = on ? c >> 16 : grid; img.data[i * 4 + 1] = on ? (c >> 8) & 255 : grid - 4; img.data[i * 4 + 2] = on ? c & 255 : grid + 10; img.data[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+function snapshot() { draw.undo.push([draw.rgb.slice(), draw.used.slice()]); if (draw.undo.length > 40) draw.undo.shift(); }
+function plot(x, y) {
+  const r = draw.tool === "big" ? 1 : 0;
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    const xx = x + dx, yy = y + dy;
+    if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+    const i = yy * W + xx;
+    if (draw.tool === "erase") draw.used[i] = 0; else { draw.used[i] = 1; draw.rgb[i] = draw.color; }
+  }
+}
+function fill(x, y) {
+  const i0 = y * W + x, used0 = draw.used[i0], c0 = draw.rgb[i0];
+  if (used0 && c0 === draw.color) return;
+  const same = (i) => draw.used[i] === used0 && (!used0 || draw.rgb[i] === c0);
+  const stack = [i0];
+  while (stack.length) {
+    const i = stack.pop();
+    if (!same(i)) continue;
+    draw.used[i] = 1; draw.rgb[i] = draw.color;
+    const xx = i % W, yy = (i / W) | 0;
+    if (xx > 0) stack.push(i - 1); if (xx < W - 1) stack.push(i + 1); if (yy > 0) stack.push(i - W); if (yy < H - 1) stack.push(i + W);
+  }
+}
+(() => {
+  const cv = $("drawCv");
+  let down = false, last = null;
+  const at = (e) => { const r = cv.getBoundingClientRect(); return [Math.floor((e.clientX - r.left) / r.width * W), Math.floor((e.clientY - r.top) / r.height * H)]; };
+  cv.addEventListener("pointerdown", (e) => {
+    e.preventDefault(); cv.setPointerCapture(e.pointerId); snapshot();
+    const [x, y] = at(e);
+    if (draw.tool === "fill") { fill(x, y); paintDraw(); return; }
+    down = true; last = [x, y]; plot(x, y); paintDraw();
+  });
+  cv.addEventListener("pointermove", (e) => {
+    if (!down) return;
+    const [x, y] = at(e);
+    // fill in the gaps between touch events
+    const steps = Math.max(Math.abs(x - last[0]), Math.abs(y - last[1]), 1);
+    for (let s = 1; s <= steps; s++) plot(Math.round(last[0] + (x - last[0]) * s / steps), Math.round(last[1] + (y - last[1]) * s / steps));
+    last = [x, y]; paintDraw();
+  });
+  const up = () => { down = false; };
+  cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+})();
+$("undo").onclick = () => { const u = draw.undo.pop(); if (u) { draw.rgb = u[0]; draw.used = u[1]; paintDraw(); } };
+$("wipe").onclick = () => { snapshot(); draw.used.fill(0); paintDraw(); };
+$("drawSave").onclick = async () => {
+  if (!draw.used.some((v) => v)) return toast("Draw something first 🙂");
+  await saveAndPlay({ name: $("drawName").value || "My drawing", program: "picture", params: { sparkle: $("drawSparkle").checked }, images: [encodeImage(draw.rgb, draw.used)] });
+};
+
+// ---------------------------------------------------------------------------
+// MAKE: Photo (drag + zoom crop to 64x32, dithered for LEDs)
+// ---------------------------------------------------------------------------
+const photo = { img: null, z: 1, cx: 0.5, cy: 0.5 };
+$("photoFile").onchange = () => {
+  const f = $("photoFile").files[0];
+  if (!f) return;
+  const img = new Image();
+  img.onload = () => { photo.img = img; photo.z = 1; photo.cx = 0.5; photo.cy = 0.5; $("photoZoom").value = 1; $("photoBox").classList.remove("hidden"); renderPhoto(); };
+  img.src = URL.createObjectURL(f);
+};
+function photoPixels() {
+  const { img, z } = photo;
+  const cover = Math.max(W / img.width, H / img.height) * z;      // scale so the photo covers the sign
+  const vw = W / cover, vh = H / cover;                              // visible part of the photo
+  const sx = Math.min(Math.max(0, photo.cx * img.width - vw / 2), img.width - vw);
+  const sy = Math.min(Math.max(0, photo.cy * img.height - vh / 2), img.height - vh);
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const ctx = c.getContext("2d"); ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img, sx, sy, vw, vh, 0, 0, W, H);
+  const d = ctx.getImageData(0, 0, W, H).data, rgb = new Uint32Array(W * H);
+  // a little extra punch: LEDs look washed out with phone-photo colors
+  for (let i = 0; i < W * H; i++) {
+    let r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2];
+    const l = (r + g + b) / 3;
+    r = Math.max(0, Math.min(255, l + (r - l) * 1.25)); g = Math.max(0, Math.min(255, l + (g - l) * 1.25)); b = Math.max(0, Math.min(255, l + (b - l) * 1.25));
+    rgb[i] = (r << 16) | (g << 8) | b;
+  }
+  return rgb;
+}
+function renderPhoto() {
+  if (!photo.img) return;
+  const rgb = photoPixels(), ctx = $("photoCv").getContext("2d"), img = ctx.createImageData(W, H);
+  for (let i = 0; i < W * H; i++) { img.data[i * 4] = rgb[i] >> 16; img.data[i * 4 + 1] = (rgb[i] >> 8) & 255; img.data[i * 4 + 2] = rgb[i] & 255; img.data[i * 4 + 3] = 255; }
+  ctx.putImageData(img, 0, 0);
+}
+$("photoZoom").oninput = () => { photo.z = Number($("photoZoom").value); renderPhoto(); };
+(() => {
+  const cv = $("photoCv"); const pts = new Map(); let start = null;
+  cv.addEventListener("pointerdown", (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); start = { cx: photo.cx, cy: photo.cy, z: photo.z, pts: new Map(pts) }; });
+  cv.addEventListener("pointermove", (e) => {
+    if (!pts.has(e.pointerId) || !photo.img) return;
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    const r = cv.getBoundingClientRect();
+    if (pts.size === 1 && start.pts.size === 1) {
+      const [x0, y0] = [...start.pts.values()][0], [x1, y1] = [...pts.values()][0];
+      const cover = Math.max(W / photo.img.width, H / photo.img.height) * photo.z;
+      photo.cx = start.cx - ((x1 - x0) / r.width) * (W / cover) / photo.img.width;
+      photo.cy = start.cy - ((y1 - y0) / r.height) * (H / cover) / photo.img.height;
+    } else if (pts.size === 2 && start.pts.size === 2) {
+      const d = (m) => { const [a, b] = [...m.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+      photo.z = Math.max(1, Math.min(5, start.z * d(pts) / d(start.pts))); $("photoZoom").value = photo.z;
+    }
+    photo.cx = Math.max(0, Math.min(1, photo.cx)); photo.cy = Math.max(0, Math.min(1, photo.cy));
+    renderPhoto();
+  });
+  const end = (e) => { pts.delete(e.pointerId); start = { cx: photo.cx, cy: photo.cy, z: photo.z, pts: new Map(pts) }; };
+  cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
+})();
+$("photoSave").onclick = async () => {
+  if (!photo.img) return;
+  await saveAndPlay({ name: $("photoName").value || "My photo", program: "picture", params: { sparkle: $("photoSparkle").checked }, images: [encodeImage(photoPixels(), null)] });
+};
+
+// ---------------------------------------------------------------------------
+// MAKE: Words
+// ---------------------------------------------------------------------------
+const words = { style: "scroll", color: 0xff5fa2 };
+const wordsScreen = watch(new Screen($("wordsCv")));
+function wordsProgram() {
+  const text = $("wordsText").value.trim() || "Hello!";
+  const id = words.style === "scroll" ? "b:message" : "b:bounce";
+  const b = STATE.builtins.find((x) => x.id === id);
+  const params = words.style === "scroll" ? { ...b.defaults, text, color: words.color, rainbow: $("wordsRainbow").checked } : { ...b.defaults, text };
+  return { program: b.program, src: b.src, params, name: text.slice(0, 40) };
+}
+function renderWords() { colorRow($("wordsColors"), words.color, (c) => { words.color = c; $("wordsRainbow").checked = false; updateWords(); }); updateWords(); }
+function updateWords() { if (STATE) wordsScreen.load(wordsProgram()); }
+$("wordsText").oninput = updateWords; $("wordsRainbow").onchange = updateWords;
+segment("wordsStyle", (v) => { words.style = v; updateWords(); });
+$("wordsSave").onclick = async () => {
+  if (!$("wordsText").value.trim()) return $("wordsText").focus();
+  const p = wordsProgram();
+  await saveAndPlay({ name: p.name, program: p.program, params: p.params });
+};
+
+// ---------------------------------------------------------------------------
+// PLAY: game controller
+// ---------------------------------------------------------------------------
+const playScreen = watch(new Screen($("playCv")));
+const GAMES = ["b:snake", "b:pong", "b:sand", "b:fireworks", "b:life"];
+let playing = null, heartbeat = null;
+function renderGames() {
+  const box = $("games"); box.innerHTML = "";
+  const games = [...GAMES, ...STATE.items.filter((i) => i.src && /function\s+button/.test(i.src)).map((i) => i.id)];
+  for (const id of games) {
+    const p = program(id); if (!p) continue;
+    const c = document.createElement("button"); c.className = "chip" + (playing === id ? " sel" : ""); c.textContent = p.name;
+    c.onclick = async () => { playing = id; renderGames(); playScreen.load(p); await play(id); };
+    box.appendChild(c);
+  }
+  if (!playing) { playing = STATE.playing.now; const p = program(playing); if (p) playScreen.load(p); }
+}
+function controllerOn(on) {
+  clearInterval(heartbeat);
+  api("controller", { on }).catch(() => {});
+  if (on) heartbeat = setInterval(() => api("controller", { on: true }).catch(() => {}), 20000);
+}
+document.querySelectorAll("[data-k]").forEach((k) => {
+  const send = (down) => {
+    k.classList.toggle("down", down);
+    playScreen.press(k.dataset.k, down);
+    api("input", { name: k.dataset.k, down }).catch(() => {});
+    if (down && navigator.vibrate) navigator.vibrate(8);
+  };
+  k.addEventListener("pointerdown", (e) => { e.preventDefault(); k.setPointerCapture(e.pointerId); send(true); });
+  k.addEventListener("pointerup", () => send(false));
+  k.addEventListener("pointercancel", () => send(false));
+});
+
+// ---------------------------------------------------------------------------
+// SETTINGS
+// ---------------------------------------------------------------------------
+$("openSettings").onclick = () => {
+  const st = STATE.settings, d = STATE.device;
+  const s = sheet(`
+    <h2>Settings</h2>
+    <div class="card">
+      <div class="field"><label>Brightness (day) <span class="hint" data-v="day"></span></label><input type="range" min="1" max="255" data-b="day"></div>
+      <div class="field"><label>Brightness (night) <span class="hint" data-v="night"></span></label><input type="range" min="0" max="255" data-b="night"></div>
+      <div class="row">
+        <div class="field"><label>Night starts</label><select data-h="nightStart"></select></div>
+        <div class="field"><label>Night ends</label><select data-h="nightEnd"></select></div>
+      </div>
+      <p class="hint">Night brightness 0 turns the sign off at night.</p>
+    </div>
+    <div class="card">
+      <div class="field"><label>Weather for</label><input type="text" id="placeQ" placeholder="Search a town" value="${esc(st.location ? st.location.name : "")}"></div>
+      <div class="chips" id="places"></div>
+      <div class="seg" id="unitsSeg"><button data-v="F">°F</button><button data-v="C">°C</button></div>
+      <div class="field"><label>Time zone</label><select id="tzSel">${STATE.timezones.map((z) => `<option ${z === st.tz ? "selected" : ""}>${z}</option>`).join("")}</select></div>
+      <div class="toggle"><span>Flip tilt left/right</span><label class="switch"><input type="checkbox" id="flipTilt" ${st.flipTilt ? "checked" : ""}><i></i></label></div>
+      <p class="hint">Turn this on if sand slides the wrong way when you tilt the sign.</p>
+    </div>
+    <div class="card">
+      <div class="kv"><span>Sign</span><span>${!d ? "Never connected" : d.secondsAgo < 120 ? "Online" : "Last seen " + Math.round(d.secondsAgo / 60) + " min ago"}</span></div>
+      <div class="kv"><span>Software</span><span>${d && d.fw ? "v" + d.fw + " · updates itself" : "—"}</span></div>
+      <div class="kv"><span>Memory free</span><span>${d && d.heap ? Math.round(d.heap / 1024) + " KB + " + Math.round((d.psram || 0) / 1024) + " KB" : "—"}</span></div>
+      <a href="#" id="forget" style="display:inline-block;margin-top:10px;color:var(--violet)">Forget passphrase on this phone</a>
+    </div>`);
+  const hours = (sel, v) => { sel.innerHTML = [...Array(24).keys()].map((h) => `<option value="${h}" ${h === v ? "selected" : ""}>${(h % 12) || 12} ${h < 12 ? "AM" : "PM"}</option>`).join(""); };
+  const save = async (patch) => { try { await api("settings", patch); STATE = await api("state"); } catch (e) { toast(e.message); } };
+  let bt = null;
+  s.querySelectorAll("[data-b]").forEach((r) => {
+    const k = r.dataset.b; r.value = st.brightness[k]; s.querySelector(`[data-v="${k}"]`).textContent = r.value;
+    r.oninput = () => { s.querySelector(`[data-v="${k}"]`).textContent = r.value; clearTimeout(bt); bt = setTimeout(() => save({ brightness: { [k]: Number(r.value) } }), 300); };
+  });
+  s.querySelectorAll("[data-h]").forEach((sel) => { hours(sel, st.brightness[sel.dataset.h]); sel.onchange = () => save({ brightness: { [sel.dataset.h]: Number(sel.value) } }); });
+  s.querySelectorAll("#unitsSeg button").forEach((b) => { b.classList.toggle("sel", b.dataset.v === st.units); b.onclick = () => { s.querySelectorAll("#unitsSeg button").forEach((x) => x.classList.toggle("sel", x === b)); save({ units: b.dataset.v }); WEATHER = null; }; });
+  s.querySelector("#tzSel").onchange = (e) => save({ tz: e.target.value });
+  s.querySelector("#flipTilt").onchange = (e) => save({ flipTilt: e.target.checked });
+  let qt = null;
+  s.querySelector("#placeQ").oninput = (e) => {
+    clearTimeout(qt);
+    qt = setTimeout(async () => {
+      const box = s.querySelector("#places"); box.innerHTML = "";
+      if (e.target.value.trim().length < 3) return;
+      try {
+        const { places } = await api("places?q=" + encodeURIComponent(e.target.value.trim()));
+        for (const p of places) {
+          const c = document.createElement("button"); c.className = "chip"; c.textContent = p.name;
+          c.onclick = async () => { await save({ location: p }); s.querySelector("#placeQ").value = p.name; box.innerHTML = ""; api("weather").then((d) => { WEATHER = d.weather; }); toast("Weather set for " + p.name); };
+          box.appendChild(c);
+        }
+      } catch (err) { /* ignore */ }
+    }, 400);
+  };
+  s.querySelector("#forget").onclick = (e) => { e.preventDefault(); localStorage.removeItem("glowPin"); location.reload(); };
+};
+
+// ---------------------------------------------------------------------------
+// tabs
+// ---------------------------------------------------------------------------
+function route() {
+  const page = (location.hash || "#now").slice(1).split("/")[0];
+  const known = ["now", "make", "library", "play"].includes(page) ? page : "now";
+  document.querySelectorAll("[data-page]").forEach((s) => s.classList.toggle("hidden", s.dataset.page !== known));
+  document.querySelectorAll("[data-tab]").forEach((a) => a.classList.toggle("sel", a.dataset.tab === known));
+  if (STATE) controllerOn(known === "play");
+  window.scrollTo(0, 0);
+}
+window.addEventListener("hashchange", route);
+document.addEventListener("visibilitychange", () => { if (document.hidden && STATE) controllerOn(false); else route(); });
+
+(async () => {
+  route();
+  if (!PIN) return showGate();
+  try { await load(); route(); } catch (e) { if (e.message !== "locked") showGate(e.message); }
+})();
+</script>
+</body>
+</html>

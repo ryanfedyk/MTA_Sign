@@ -181,3 +181,13 @@ test("app: Gemini creations are saved; settings and places", async () => {
   const sign = (await call(glow, { path: "/sign" })).body;
   assert.strictEqual(sign.ft, 1);
 });
+
+test("the Glow app page is served with the engine, fonts and Lua bundled", async () => {
+  const page = await call(glowapp, { path: "/" });
+  assert.strictEqual(page.status, 200);
+  assert.match(page.body, /GlowEngine/);
+  assert.match(page.body, /window\.GLOW_FONTS = \{/);
+  const lua = await call(glowapp, { path: "/fengari.js" });
+  assert.strictEqual(lua.status, 200);
+  assert.ok(String(lua.body).length > 100000);
+});

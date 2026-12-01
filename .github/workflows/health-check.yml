@@ -22,6 +22,10 @@ on:
         description: "Also call Gemini directly and report timing/tokens for each attempt"
         type: boolean
         default: false
+      glow_probe:
+        description: "Also ask Gemini for a few Glow sign programs and show what it made"
+        type: boolean
+        default: false
       probe_model:
         description: "Gemini model to probe (blank = the app's default)"
         type: string
@@ -133,3 +137,19 @@ jobs:
             echo "== $p"
             node tools/gemini-probe.js "$p"
           done
+
+  glow-probe:
+    if: ${{ inputs.glow_probe }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        working-directory: functions
+      - name: Ask Gemini for Glow programs
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ inputs.probe_model || vars.GEMINI_MODEL }}
+        run: node tools/glow-probe.js
