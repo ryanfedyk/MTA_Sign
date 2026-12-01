@@ -135,7 +135,7 @@ static int drawDigits(GlowCanvas& c, const char* s, int x, int y, bool draw) {
           if (g->r[r][k] == '#') c.setRGB(cx + k, y + r, c.pen);
     cx += w + 1;
   }
-  return cx - x - 1;
+  return cx - x;
 }
 
 // Fonts: "tiny" (3x5), "pico" (3x5, narrow), "normal" (5x7, default), "big" (10x14),
@@ -148,7 +148,18 @@ static FontPick font(lua_State* L, int i) {
   if (!strcmp(name, "big")) return {nullptr, 2, 0};
   return {nullptr, 1, 0};
 }
-// text(str, x, y, color, font) -- x, y = top-left. Returns the width drawn.
+// Advance width: how far the next text would start (letters plus their normal gaps).
+static int advance(const FontPick& f, const char* s) {
+  int w = 0;
+  for (; *s; s++) {
+    unsigned char ch = (unsigned char)*s;
+    if (!f.f) { w += 6 * f.size; continue; }
+    if (ch < f.f->first || ch > f.f->last) continue;
+    w += pgm_read_byte(&f.f->glyph[ch - f.f->first].xAdvance) * f.size;
+  }
+  return w;
+}
+// text(str, x, y, color, font) -- x, y = top-left. Returns the advance width.
 static int l_text(lua_State* L) {
   auto& c = rt(L)->cv;
   const char* s = luaL_tolstring(L, 1, nullptr);
@@ -158,24 +169,17 @@ static int l_text(lua_State* L) {
   FontPick f = font(L, 5);
   c.setFont(f.f); c.setTextSize(f.size); c.setTextWrap(false);
   c.setTextColor(1);   // any value: drawPixel uses the pen; color == bg would draw a background
-  int16_t bx, by; uint16_t bw, bh;
-  c.getTextBounds(s, 0, f.baseline, &bx, &by, &bw, &bh);
   c.setCursor(x, y + f.baseline);
   c.print(s);
   c.setFont(nullptr); c.setTextSize(1);
-  lua_pushinteger(L, bw + (bx > 0 ? bx : 0));
+  lua_pushinteger(L, advance(f, s));
   return 1;
 }
 static int l_textwidth(lua_State* L) {
   auto& c = rt(L)->cv;
   const char* s = luaL_tolstring(L, 1, nullptr);
   if (!strcmp(luaL_optstring(L, 2, ""), "digits")) { lua_pushinteger(L, drawDigits(c, s, 0, 0, false)); return 1; }
-  FontPick f = font(L, 2);
-  c.setFont(f.f); c.setTextSize(f.size);
-  int16_t bx, by; uint16_t bw, bh;
-  c.getTextBounds(s, 0, f.baseline, &bx, &by, &bw, &bh);
-  c.setFont(nullptr); c.setTextSize(1);
-  lua_pushinteger(L, bw + (bx > 0 ? bx : 0));
+  lua_pushinteger(L, advance(font(L, 2), s));
   return 1;
 }
 

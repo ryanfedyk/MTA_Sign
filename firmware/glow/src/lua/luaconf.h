@@ -9,6 +9,15 @@
 #define luaconf_h
 
 #include <limits.h>
+/* Glow sign: the ESP32 Arduino C++ headers may not expose LLONG_MAX even though
+   the compiler has 64-bit long long; supply it so Lua uses 64-bit integers. */
+#if !defined(LLONG_MAX) && defined(__LONG_LONG_MAX__)
+#define LLONG_MAX __LONG_LONG_MAX__
+#define LLONG_MIN (-__LONG_LONG_MAX__ - 1LL)
+#endif
+#if !defined(ULLONG_MAX) && defined(__LONG_LONG_MAX__)
+#define ULLONG_MAX (__LONG_LONG_MAX__ * 2ULL + 1ULL)
+#endif
 #include <stddef.h>
 
 

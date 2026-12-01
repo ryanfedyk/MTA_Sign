@@ -22,14 +22,14 @@ function draw(t)
       local ch = s:sub(i, i)
       local col = hsv((t * 40 + i * 30) % 360, 0.8, 1)
       if ch == ":" and n.sec % 2 == 1 then col = 0x000000 end
-      cx = cx + text(ch, cx, 3, col, "digits") + 1
+      cx = cx + text(ch, cx, 3, col, "digits")
     end
   else
     local blink = (n.sec % 2 == 1)
     local cx = x
     for i = 1, #s do
       local ch = s:sub(i, i)
-      cx = cx + text(ch, cx, 3, (ch == ":" and blink) and mix(c, 0, 0.8) or c, "digits") + 1
+      cx = cx + text(ch, cx, 3, (ch == ":" and blink) and mix(c, 0, 0.8) or c, "digits")
     end
   end
   local date = DAYS[n.wday + 1] .. " " .. MONTHS[n.month] .. " " .. n.day

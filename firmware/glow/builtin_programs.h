@@ -11,7 +11,7 @@ function draw(t)
   local x = math.floor((W - w) / 2)
   for i = 1, #word do
     local c = hsv((t * 120 + i * 50) % 360, 0.7, 0.6 + 0.4 * math.abs(math.sin(t * 2 + i)))
-    x = x + text(word:sub(i, i), x, 3 + math.floor(math.sin(t * 4 + i) * 1.5 + 0.5), c, "big") + 2
+    x = x + text(word:sub(i, i), x, 3 + math.floor(math.sin(t * 4 + i) * 1.5 + 0.5), c, "big")
   end
   local s = STATUS or "HELLO"
   text(s, math.floor((W - textwidth(s, "tiny")) / 2), 25, 0x888888, "tiny")
@@ -43,14 +43,14 @@ function draw(t)
       local ch = s:sub(i, i)
       local col = hsv((t * 40 + i * 30) % 360, 0.8, 1)
       if ch == ":" and n.sec % 2 == 1 then col = 0x000000 end
-      cx = cx + text(ch, cx, 3, col, "digits") + 1
+      cx = cx + text(ch, cx, 3, col, "digits")
     end
   else
     local blink = (n.sec % 2 == 1)
     local cx = x
     for i = 1, #s do
       local ch = s:sub(i, i)
-      cx = cx + text(ch, cx, 3, (ch == ":" and blink) and mix(c, 0, 0.8) or c, "digits") + 1
+      cx = cx + text(ch, cx, 3, (ch == ":" and blink) and mix(c, 0, 0.8) or c, "digits")
     end
   end
   local date = DAYS[n.wday + 1] .. " " .. MONTHS[n.month] .. " " .. n.day

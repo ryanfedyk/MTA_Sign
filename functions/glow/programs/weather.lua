@@ -72,7 +72,7 @@ function draw(t)
   local temp = tostring(math.floor(w.temp + 0.5))
   local tw = text(temp, 31, 2, 0xffffff, "digits")
   -- degree sign
-  circle(31 + tw + 2, 3, 1, 0xffffff)
+  circle(31 + tw + 1, 3, 1, 0xffffff)
   text(w.desc, 31, 20, 0x99ccff, "tiny")
   text("H" .. math.floor(w.hi + 0.5) .. " L" .. math.floor(w.lo + 0.5), 31, 27, 0x888888, "tiny")
 end

@@ -16,7 +16,7 @@ function draw(t)
     for i = 1, #msg do
       local ch = msg:sub(i, i)
       local y = 9 + math.floor(math.sin(t * 5 + i * 0.6) * 2 + 0.5)
-      cx = cx + text(ch, cx, y, hsv((i * 25 + t * 90) % 360, 0.7, 1), "big") + 2
+      cx = cx + text(ch, cx, y, hsv((i * 25 + t * 90) % 360, 0.7, 1), "big")
     end
   else
     text(msg, math.floor(x), 9, P.color or 0xff66cc, "big")
