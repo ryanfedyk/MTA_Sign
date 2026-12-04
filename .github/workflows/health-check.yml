@@ -35,9 +35,14 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Check endpoints
         env:
           SIGN_APP_PIN: ${{ secrets.SIGN_APP_PIN }}
+          MTA_BUS_KEY: ${{ secrets.MTA_BUS_KEY }}
         run: |
           BASE=https://us-central1-mta-transit-matrix.cloudfunctions.net
           echo "== /transit (arrivals the sign shows)"
@@ -99,6 +104,9 @@ jobs:
             echo
           fi
           if [ "${{ inputs.bus_debug }}" = "true" ]; then
+            echo "== MTA bus trip updates feed (cancellations)"
+            (cd functions && npm ci --silent >/dev/null 2>&1) && MTA_BUS_KEY="$MTA_BUS_KEY" node tools/bus-trips-probe.js || echo "   (probe failed)"
+            echo
             for DIR in SB NB; do
               echo "== B48 $DIR: raw feeds (minutes from now)"
               curl -sS "$BASE/transit?debug=raw&dir=$DIR" | node -e '
