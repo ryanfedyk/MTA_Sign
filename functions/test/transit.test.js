@@ -130,3 +130,34 @@ test("timetable: a trip in neither live feed shows as scheduled between the live
   const { arrivals } = parseBus(oba, siri, now, timetable);
   assert.deepStrictEqual(arrivals.map((a) => [a.min, a.live]), [[6, true], [13, false], [26, false], [46, true]]);
 });
+
+test("B48: a scheduled trip with no bus after it should have started isn't shown (canceled)", () => {
+  busSchedule._setData(REAL_TIMETABLE);
+  try {
+    const { parseBus } = require("../lib/transit");
+    const stop = "303855";
+    const startOf = (trip, ms) => busSchedule.startMs(stop, trip, ms);
+    const trip = "MTA NYCT_GA_D6-Weekday-SDon-044900_B48_416";   // leaves its first stop at 7:29, here at 7:43
+    const oba = (now, mins) => ({ currentTime: now, data: { arrivalsAndDepartures: [
+      { routeShortName: "B48", tripId: trip, predicted: false, scheduledArrivalTime: now + mins * 60000 }] } });
+
+    // Fri Dec 4, 7:37: still no bus 8 minutes after it should have left -> not coming (the MTA app hid it too)
+    let now = Date.parse("2026-12-04T07:37:00-05:00");
+    let r = parseBus(oba(now, 5.8), null, now, busSchedule.upcoming(stop, now, 30), { startOf });
+    assert.ok(!r.arrivals.some((a) => a.min === 5), JSON.stringify(r.arrivals));
+    assert.ok(r.notRunning.includes(trip));
+
+    // Mon Nov 30, 7:30: one minute after its start, no bus yet -> still shown as scheduled (a bus was assigned moments later)
+    now = Date.parse("2026-11-30T07:30:00-05:00");
+    r = parseBus(oba(now, 13.4), null, now, busSchedule.upcoming(stop, now, 30), { startOf });
+    assert.ok(r.arrivals.some((a) => a.min === 13 && !a.live), JSON.stringify(r.arrivals));
+
+    // Once a bus is assigned, it shows live however late it is
+    now = Date.parse("2026-12-04T07:37:00-05:00");
+    const siri = { Siri: { ServiceDelivery: { StopMonitoringDelivery: [{ MonitoredStopVisit: [{ MonitoredVehicleJourney: {
+      PublishedLineName: "B48", VehicleRef: "MTA NYCT_9552", FramedVehicleJourneyRef: { DatedVehicleJourneyRef: trip },
+      MonitoredCall: { ExpectedArrivalTime: new Date(now + 12 * 60000).toISOString() } } }] }] } } };
+    r = parseBus(oba(now, 5.8), siri, now, busSchedule.upcoming(stop, now, 30), { startOf });
+    assert.ok(r.arrivals.some((a) => a.min === 12 && a.live));
+  } finally { busSchedule._setData(null); }
+});

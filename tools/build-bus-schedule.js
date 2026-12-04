@@ -38,17 +38,21 @@ async function main() {
   for (const t of table(path.join(dir, "trips.txt"))) if (t.route_id === ROUTE) trips.set(t.trip_id, t.service_id);
 
   const stops = Object.fromEntries(STOPS.map((s) => [s, []]));
+  const start = new Map();   // trip_id -> seconds it leaves its first stop
   const rl = readline.createInterface({ input: fs.createReadStream(path.join(dir, "stop_times.txt")) });
   let head = null;
   for await (const line of rl) {
     if (!head) { head = csv(line); continue; }
     const r = csv(line);
-    const stop = r[head.indexOf("stop_id")];
-    if (!stops[stop]) continue;
     const trip = r[head.indexOf("trip_id")];
     if (!trips.has(trip)) continue;
-    const [h, m, s] = (r[head.indexOf("arrival_time")] || r[head.indexOf("departure_time")]).split(":").map(Number);
-    stops[stop].push([trip, h * 3600 + m * 60 + s]);
+    const t = r[head.indexOf("departure_time")] || r[head.indexOf("arrival_time")];
+    if (!t) continue;
+    const [h, m, s] = t.split(":").map(Number);
+    const sec = h * 3600 + m * 60 + s;
+    if (!start.has(trip) || sec < start.get(trip)) start.set(trip, sec);
+    const stop = r[head.indexOf("stop_id")];
+    if (stops[stop]) stops[stop].push([trip, sec]);
   }
 
   const used = new Set([...trips.values()]);
@@ -69,7 +73,8 @@ async function main() {
   const result = { route: ROUTE, built: new Date().toISOString().slice(0, 10), services, stops: {} };
   for (const [stop, list] of Object.entries(stops)) {
     list.sort((a, b) => a[1] - b[1]);
-    result.stops[stop] = list.map(([trip, sec]) => [trip, trips.get(trip), sec]);
+    // [trip, service, seconds at this stop, seconds the trip starts]
+    result.stops[stop] = list.map(([trip, sec]) => [trip, trips.get(trip), sec, start.get(trip)]);
   }
   const ends = Object.values(services).map((s) => s.end).sort();
   console.log(`B48: ${Object.values(result.stops).map((l) => l.length).join(" + ")} stop times, ${Object.keys(services).length} services, valid until ${ends.at(-1)}`);

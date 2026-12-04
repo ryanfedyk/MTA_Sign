@@ -45,7 +45,18 @@ function parseL(feed, track, nowMs) {
  * prediction, and an assigned bus without one falls back to its schedule
  * instead of disappearing.
  */
-function parseBus(oba, siri, nowMs, timetable = []) {
+// A scheduled trip with no bus assigned this long after it should have left its
+// first stop isn't running (canceled, or no bus/driver for it). The MTA app hides
+// these too. A bus that's merely late has a bus assigned, so it keeps its live time.
+const NOT_RUNNING_AFTER_MS = 3 * 60 * 1000;
+
+function parseBus(oba, siri, nowMs, timetable = [], { startOf = () => null } = {}) {
+  const notRunning = [];
+  const gone = (trip, schedMs, start) => {
+    const s = start ?? startOf(trip, schedMs);
+    if (s !== null && s !== undefined && nowMs - s > NOT_RUNNING_AFTER_MS) { notRunning.push(trip); return true; }
+    return false;
+  };
   const trips = new Map();   // tripId -> { ms, live }
   let obaCount = 0, anon = 0;
   const put = (trip, ms, live) => {
@@ -78,13 +89,19 @@ function parseBus(oba, siri, nowMs, timetable = []) {
       if (route && !route.includes("B48")) continue;
       const predicted = Boolean(item.predicted) && item.predictedArrivalTime > 0;
       const t = predicted ? item.predictedArrivalTime : (item.scheduledArrivalTime || item.scheduledDepartureTime);
-      if (t) put(item.tripId, t - offset, predicted);
+      if (!t) continue;
+      if (!predicted && !item.vehicleId && !trips.has(item.tripId) && gone(item.tripId, t - offset)) continue;
+      put(item.tripId, t - offset, predicted);
     }
   }
 
   // 3. Timetable: trips no bus has been assigned to yet appear in neither live
   //    feed, so add them as scheduled (live data always wins for the same trip)
-  for (const s of timetable) put(s.trip, s.ms, false);
+  for (const s of timetable) {
+    if (trips.has(s.trip)) continue;          // live data already has it
+    if (gone(s.trip, s.ms, s.startMs)) continue;
+    put(s.trip, s.ms, false);
+  }
 
   // 4. Minutes away (arriving now = 0); drop buses that have already gone
   const arrivals = [];
@@ -94,7 +111,7 @@ function parseBus(oba, siri, nowMs, timetable = []) {
     else if (diff >= -90000) arrivals.push({ min: 0, live });
   }
   arrivals.sort((x, y) => x.min - y.min || Number(y.live) - Number(x.live));
-  return { arrivals, obaCount };
+  return { arrivals, obaCount, notRunning };
 }
 
 // Trimmed view of both bus feeds, for diagnosing mismatches with other apps.
@@ -143,7 +160,8 @@ async function buildArrivals(plan, { busKey, now = new Date(), debug = false } =
 
   const l = plan.l ? parseL(value(lRes), plan.l.track, nowMs) : { t1: -1, t2: -1 };
   const timetable = plan.b ? busSchedule.upcoming(plan.b.stop, nowMs) : [];
-  const bus = parseBus(value(obaRes), value(siriRes), nowMs, timetable);
+  const bus = parseBus(value(obaRes), value(siriRes), nowMs, timetable,
+    { startOf: (trip, ms) => (plan.b ? busSchedule.startMs(plan.b.stop, trip, ms) : null) });
   const a = bus.arrivals;
 
   const response = {
@@ -171,6 +189,7 @@ async function buildArrivals(plan, { busKey, now = new Date(), debug = false } =
       response.debug.raw = rawBus(value(obaRes), value(siriRes), nowMs);
       response.debug.raw.timetable = timetable.map((s) => ({ trip: s.trip, min: Math.round((s.ms - nowMs) / 6000) / 10 }));
       response.debug.timetableValidUntil = busSchedule.validUntil();
+      response.debug.notRunning = bus.notRunning;
     }
   }
   return response;

@@ -115,7 +115,8 @@ jobs:
                 console.log("   merged:", JSON.stringify(d.debug.allMergedArrivals));
                 console.log("   OneBusAway:"); for (const x of d.debug.raw.oba) console.log("     ", JSON.stringify(x));
                 console.log("   SIRI:"); for (const x of d.debug.raw.siri) console.log("     ", JSON.stringify(x));
-                console.log("   timetable (valid until " + d.debug.timetableValidUntil + "):"); for (const x of d.debug.raw.timetable || []) console.log("     ", JSON.stringify(x));'
+                console.log("   timetable (valid until " + d.debug.timetableValidUntil + "):"); for (const x of d.debug.raw.timetable || []) console.log("     ", JSON.stringify(x));
+                console.log("   hidden (no bus, past its start time):", JSON.stringify(d.debug.notRunning || []));'
               echo
             done
           fi

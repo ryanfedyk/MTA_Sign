@@ -44,17 +44,30 @@ function upcoming(stop, nowMs, windowMin = 120) {
   const y = nyClock(nowMs - 24 * 3600 * 1000);
   const out = [];
   for (const [day, offset] of [[y, 24 * 3600], [today, 0]]) {
-    for (const [trip, service, sec] of list) {
+    for (const [trip, service, sec, start] of list) {
       const inSec = sec - offset - today.sec;            // seconds from now
       if (inSec < -120 || inSec > windowMin * 60) continue;
       if (!runs(service, day.date, day.dow)) continue;
-      out.push({ trip: "MTA NYCT_" + trip, ms: nowMs + inSec * 1000 });
+      const ms = nowMs + inSec * 1000;
+      out.push({ trip: "MTA NYCT_" + trip, ms, startMs: start === undefined ? null : ms - (sec - start) * 1000 });
     }
   }
   return out;
 }
 
+/**
+ * When a trip leaves its first stop, given its scheduled time at `stop` (ms).
+ * null if the timetable doesn't know the trip.
+ */
+function startMs(stop, trip, msAtStop) {
+  const list = data && data.stops[stop];
+  if (!list) return null;
+  const id = String(trip || "").replace(/^MTA NYCT_/, "");
+  const row = list.find((r) => r[0] === id);
+  return row && row[3] !== undefined ? msAtStop - (row[2] - row[3]) * 1000 : null;
+}
+
 /** Last date the timetable covers (YYYYMMDD), or null. */
 const validUntil = () => (data ? Object.values(data.services).map((s) => s.end).sort().at(-1) : null);
 
-module.exports = { upcoming, validUntil, nyClock, _setData: (d) => { data = d; } };
+module.exports = { upcoming, startMs, validUntil, nyClock, _setData: (d) => { data = d; } };
