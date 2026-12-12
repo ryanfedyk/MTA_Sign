@@ -22,6 +22,10 @@ on:
         description: "Also call Gemini directly and report timing/tokens for each attempt"
         type: boolean
         default: false
+      alert_debug:
+        description: "Also list every MTA alert that mentions the L train"
+        type: boolean
+        default: false
       glow_probe:
         description: "Also ask Gemini for a few Glow sign programs and show what it made"
         type: boolean
@@ -101,6 +105,11 @@ jobs:
               curl -sS -o /dev/null -X POST -H "content-type: application/json" -H "x-sign-pin: $SIGN_APP_PIN" \
                 -d "{\"id\":\"$(cat /tmp/anim_id)\"}" "$BASE/app/api/animations/delete" && echo "   (test animation deleted)"
             fi
+            echo
+          fi
+          if [ "${{ inputs.alert_debug }}" = "true" ]; then
+            echo "== Every MTA alert that mentions the L"
+            node tools/alerts-probe.js L
             echo
           fi
           if [ "${{ inputs.bus_debug }}" = "true" ]; then
