@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert");
 const { planFor: planFull, B48_STOP_NB, B48_STOP_SB } = require("../lib/schedule");
 // Most tests only care about what's shown, not which routes are watched for alerts.
-const planFor = (...a) => { const { watch, ...rest } = planFull(...a); return rest; };
+const planFor = (...a) => { const { watch, lDir, ...rest } = planFull(...a); return rest; };
 
 // All times written with an explicit New York offset.
 const at = (iso) => new Date(iso);

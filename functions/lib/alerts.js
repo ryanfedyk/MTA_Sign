@@ -41,6 +41,28 @@ function classify(alert) {
   return { level: 1, label: "Changes" };
 }
 
+// The sign's L station and the line's stop order (L01 8 Av ... L29 Canarsie).
+const L_STOP = 10;   // L10 = Lorimer St
+
+/**
+ * Which L directions an alert affects at Lorimer St: { MN, BK } (true = affected).
+ * Alerts that name stations only count if Lorimer is one of them. When Lorimer is
+ * the END of a suspended stretch ("no L between Broadway Junction and Lorimer St"),
+ * trains still run from Lorimer in the other direction.
+ */
+function lImpact(alert, level) {
+  const ents = pick(alert, "informed_entity", "informedEntity") || [];
+  const stops = ents.filter((ie) => String(pick(ie, "route_id", "routeId") || "") === "L" || !pick(ie, "route_id", "routeId"))
+    .map((ie) => /^L(\d+)[NS]?$/.exec(String(pick(ie, "stop_id", "stopId") || ""))).filter(Boolean).map((m) => Number(m[1]));
+  if (!stops.length) return { MN: true, BK: true };          // the whole line
+  if (!stops.includes(L_STOP)) return { MN: false, BK: false };
+  if (level < 2) return { MN: true, BK: true };              // delays/changes at Lorimer: both ways
+  const lo = Math.min(...stops), hi = Math.max(...stops);
+  if (lo === L_STOP && hi > L_STOP) return { MN: false, BK: true };   // suspended toward Canarsie only
+  if (hi === L_STOP && lo < L_STOP) return { MN: true, BK: false };   // suspended toward Manhattan only
+  return { MN: true, BK: true };
+}
+
 /**
  * Worst current status for each route we care about.
  * @param {object} subwayFeed  parsed subway alerts JSON (may be null)
@@ -49,7 +71,9 @@ function classify(alert) {
  */
 function summarize(subwayFeed, busFeed, nowMs = Date.now()) {
   const nowSec = Math.floor(nowMs / 1000);
-  const out = { L: { ...NONE, headline: "" }, B48: { ...NONE, headline: "" } };
+  const out = { L: { ...NONE, headline: "" }, B48: { ...NONE, headline: "" },
+    L_MN: { ...NONE, headline: "" }, L_BK: { ...NONE, headline: "" } };   // the L at Lorimer, by direction
+  const better = (cur, c) => c.level > cur.level || (c.level === cur.level && cur.label === "Planned" && c.label !== "Planned");
   const scan = (feed, key, matches) => {
     for (const e of (feed && feed.entity) || []) {
       const a = e.alert;
@@ -57,11 +81,18 @@ function summarize(subwayFeed, busFeed, nowMs = Date.now()) {
       const ents = pick(a, "informed_entity", "informedEntity") || [];
       if (!ents.some((ie) => matches(String(pick(ie, "route_id", "routeId") || "")))) continue;
       const c = classify(a);
+      const entry = { ...c, headline: text(pick(a, "header_text", "headerText")).slice(0, 200) };
+      if (key === "L") {
+        // Only what affects Lorimer St counts, per direction; "L" = either direction.
+        const hit = lImpact(a, c.level);
+        if (hit.MN && better(out.L_MN, c)) out.L_MN = entry;
+        if (hit.BK && better(out.L_BK, c)) out.L_BK = entry;
+        if ((hit.MN || hit.BK) && better(out.L, c)) out.L = entry;
+        continue;
+      }
       // Planned work only counts while it's actually in effect (isActive above);
       // keep the most severe status.
-      if (c.level > out[key].level || (c.level === out[key].level && out[key].label === "Planned" && c.label !== "Planned")) {
-        out[key] = { ...c, headline: text(pick(a, "header_text", "headerText")).slice(0, 200) };
-      }
+      if (better(out[key], c)) out[key] = entry;
     }
   };
   // Diagnostics: how much of the real feed we could read (shown by the health check).
@@ -94,4 +125,4 @@ async function currentAlerts({ fetchImpl = fetch, apiKey = process.env.MTA_API_K
 }
 function clearCache() { cache = { at: 0, value: null }; }
 
-module.exports = { FEEDS, summarize, classify, currentAlerts, clearCache, NONE };
+module.exports = { FEEDS, summarize, classify, lImpact, currentAlerts, clearCache, NONE };

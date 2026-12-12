@@ -95,13 +95,17 @@ function planFor(date, overrides = {}, blocks = DEFAULT_BLOCKS, alerts = {}, fal
   const match = (blocks && blocks.length ? blocks : DEFAULT_BLOCKS).find((b) => inBlock(b, day, m));
   const block = { ...FALLBACKS.L, ...(match || FALLBACKS[fallback] || FALLBACKS.clock) };
   const weekend = day === 0 || day === 6;
-  const hasIssue = (k) => Boolean(alerts && alerts[k] && alerts[k].level > 0);
+  // The L's status depends on direction (a suspension can stop at Lorimer St).
+  const hasIssue = (k, dir) => {
+    const a = alerts && ((dir && alerts[`${k}_${dir}`]) || alerts[k]);
+    return Boolean(a && a.level > 0);
+  };
 
   if (block.mode === "clock" && !overrides.busDir) {
-    return { layout: "clock", weekend, l: null, b: null, watch: { L: block.L !== "off", B48: block.B48 !== "off" } };
+    return { layout: "clock", weekend, l: null, b: null, watch: { L: block.L !== "off", B48: block.B48 !== "off" }, lDir: block.L !== "off" ? block.L : null };
   }
 
-  const lOn = block.L !== "off" && (block.Lwhen !== "issues" || hasIssue("L"));
+  const lOn = block.L !== "off" && (block.Lwhen !== "issues" || hasIssue("L", block.L));
   const bOn = block.B48 !== "off" && (block.Bwhen !== "issues" || hasIssue("B48"));
   const l = !lOn ? null : block.L === "BK" ? { track: "S", label: "BK" } : { track: "N", label: "MN" };
   let b = !bOn ? null : block.B48 === "NB" ? { stop: B48_STOP_NB, label: "NB" } : { stop: B48_STOP_SB, label: "SB" };
@@ -109,7 +113,7 @@ function planFor(date, overrides = {}, blocks = DEFAULT_BLOCKS, alerts = {}, fal
   if (overrides.busDir === "SB") b = { stop: B48_STOP_SB, label: "SB" };
 
   const layout = l && b ? "LB" : l ? "L" : b ? "B" : "off";
-  return { layout, weekend, l, b, watch: { L: Boolean(l), B48: Boolean(b) } };
+  return { layout, weekend, l, b, watch: { L: Boolean(l), B48: Boolean(b) }, lDir: l ? l.label : null };
 }
 
 /** Plain-English description for the app ("L to Manhattan + B48 northbound"). */

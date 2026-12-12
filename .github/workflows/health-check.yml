@@ -57,7 +57,7 @@ jobs:
             const d = JSON.parse(require("fs").readFileSync(0, "utf8")).debug || {};
             const a = d.alerts || {};
             console.log("   feed reachable:", a.ok);
-            for (const r of ["L", "B48"]) console.log(`   ${r}:`, a[r] ? `${a[r].label || "good service"} ${a[r].headline ? "— " + a[r].headline : ""}` : "?");
+            for (const r of ["L_MN", "L_BK", "B48"]) console.log(`   ${r.replace("_MN", " to Manhattan at Lorimer").replace("_BK", " to Brooklyn at Lorimer")}:`, a[r] ? `${a[r].label || "good service"} ${a[r].headline ? "— " + a[r].headline : ""}` : "?");
             if (a.stats) console.log(`   parsed ${a.stats.subwayAlerts} subway alerts, ${a.stats.activeNow} active now, on routes: ${a.stats.routesWithAlerts.join(" ")}`);'
           echo
           echo "== Raw MTA alert feed reachability (from GitHub)"

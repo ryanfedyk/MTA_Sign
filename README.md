@@ -32,7 +32,10 @@ problem". Tap a period to edit it:
 If periods overlap, the higher one wins. The card lists any hours that no period covers.
 **Times not covered show** decides what appears then: **Clock** (the default, still
 watching the L for problems), **L train**, or **Nothing**.
-Problems come from the MTA's GTFS-realtime service-alert feeds. If the MTA ever
+Problems come from the MTA's GTFS-realtime service-alert feeds. For the L, only problems that reach Lorimer St count: work that names other
+stations (say, no trains between Broadway Junction and Canarsie) is ignored, and when
+Lorimer is the end of a suspended stretch, only the direction that's actually cut shows a
+warning. If the MTA ever
 requires a key, add it as the `MTA_API_KEY` secret.
 
 **Screens:**
