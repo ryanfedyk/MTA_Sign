@@ -66,6 +66,14 @@ jobs:
           echo "== /sign (settings + commands the sign polls every 5 s)"
           curl -sS -w "\n   HTTP %{http_code}\n" "$BASE/sign"
           echo
+          echo "== /anims (the animation library the sign downloads, page by page)"
+          for p in 0 1 2 3 4 5 6 7 8 9; do
+            curl -sS "$BASE/anims?page=$p" | node -e '
+              const d = JSON.parse(require("fs").readFileSync(0, "utf8")); const s = JSON.stringify(d).length;
+              console.log(`   page ${process.argv[1]} of ${d.n}: ${s} bytes, ` + (d.a || []).map((a) => `${a.id} (${JSON.stringify(a).length} B${a.i ? ", idle" : ""})`).join(", "));
+              if (Number(process.argv[1]) + 1 >= d.n) process.exit(3);' "$p" || break
+          done
+          echo
           echo "== /app/api/settings (control panel, using SIGN_APP_PIN)"
           if [ -z "$SIGN_APP_PIN" ]; then echo "   SIGN_APP_PIN secret is not set"; exit 0; fi
           curl -sS -w "\n   HTTP %{http_code}\n" -H "x-sign-pin: $SIGN_APP_PIN" "$BASE/app/api/settings"
