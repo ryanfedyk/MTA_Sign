@@ -137,3 +137,17 @@ test("each pack animation can be in or out of the idle rotation on its own", asy
   assert.deepStrictEqual([r.body.idle, r.body.skip], [true, []]);
   assert.ok(Object.values(await idleOnSign()).every((i) => i === 1));
 });
+
+test("newest firmware: a small index, then one animation at a time", async () => {
+  const store = settings.memoryStore();
+  setStore(store);
+  await call(app, { method: "POST", path: "/api/packs", headers: PIN, body: { id: "christmas", on: true } });
+  const idx = (await call(anims, { query: { index: 1 } })).body;
+  assert.ok(idx.a.length >= 8);
+  assert.ok(JSON.stringify(idx).length < 2000, "the index stays tiny");
+  assert.deepStrictEqual(idx.a[0], ["christmas.trees", 1]);
+  const one = (await call(anims, { query: { id: "christmas.snowman" } })).body;
+  assert.strictEqual(one.id, "christmas.snowman");
+  assert.ok(one.s.length && one.a.length);
+  assert.strictEqual((await call(anims, { query: { id: "nope" } })).status, 404);
+});

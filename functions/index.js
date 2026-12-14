@@ -147,8 +147,33 @@ async function deviceLibrary(page = null) {
 }
 exports._deviceLibrary = deviceLibrary;   // for tests
 
+// Newest firmware: a small index (?index=1), then one animation at a time (?id=...),
+// fetched right before it plays -- the sign never holds the whole library.
+async function libraryIndex() {
+  const s = getStore();
+  const [cfg, list] = await Promise.all([s.get(), s.listAnimations()]);
+  return { v: cfg.lib.v % 1e9, a: libraryItems(cfg, list).slice(0, 200).map((a) => [a.id, a.idle ? 1 : 0]) };
+}
+async function libraryOne(id) {
+  const s = getStore();
+  const [cfg, list] = await Promise.all([s.get(), s.listAnimations()]);
+  const a = libraryItems(cfg, list).find((x) => x.id === id);
+  return a ? animations.toDevice(a.spec, a.id, { idle: a.idle }) : null;
+}
+exports._libraryIndex = libraryIndex;
+exports._libraryOne = libraryOne;
+
 exports.anims = onRequest(HTTP_OPTS, async (req, res) => {
   res.set("Cache-Control", "no-store");
+  if (req.query.index !== undefined) {
+    try { return res.json(await libraryIndex()); } catch (err) { console.error("anims index:", err.message); return res.status(503).json({ error: "library unavailable" }); }
+  }
+  if (req.query.id !== undefined) {
+    try {
+      const one = await libraryOne(String(req.query.id));
+      return one ? res.json(one) : res.status(404).json({ error: "no such animation" });
+    } catch (err) { console.error("anims one:", err.message); return res.status(503).json({ error: "library unavailable" }); }
+  }
   const page = req.query.page !== undefined ? Math.max(0, Number.parseInt(req.query.page, 10) || 0) : null;
   try {
     res.json(await deviceLibrary(page));

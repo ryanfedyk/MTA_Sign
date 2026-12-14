@@ -35,6 +35,7 @@
 #include <esp_ota_ops.h>
 #include <mbedtls/base64.h>
 #include <time.h>
+#include <string>
 
 #include "secrets.h"
 #include "display.h"
@@ -109,7 +110,13 @@ struct SignSettings {
 
 static TransitData gTransit;
 static SignSettings gSettings;
-static CloudLibrary gLibrary;              // animations downloaded from /anims
+// The animation library: only a small index lives on the sign; each animation is
+// downloaded right before it plays (the whole library no longer fits in memory).
+struct LibEntry { char id[32]; bool idle; };
+static std::vector<LibEntry> gIndex;        // what exists (from /anims?index=1)
+static char gWantId[32] = "";               // drawing loop -> network task: please fetch this one
+static CloudAnimPtr gFetched;               // network task -> drawing loop: the last one downloaded
+static uint32_t gNextFetchTry = 0;
 static uint32_t gLoadedLibVersion = 0;
 static SemaphoreHandle_t gLock;
 
@@ -175,8 +182,13 @@ static bool httpGetJson(const char* url, JsonDocument& doc) {
   int code = https.GET();
   gLastHttpCode = code;
   if (code == HTTP_CODE_OK) {
-    String payload = https.getString();
-    DeserializationError err = deserializeJson(doc, payload);
+    DeserializationError err;
+    if (https.getSize() > 0) {
+      err = deserializeJson(doc, https.getStream());   // straight from the network: no copy of the whole reply
+    } else {
+      String payload = https.getString();               // chunked reply: size unknown
+      err = deserializeJson(doc, payload);
+    }
     ok = !err;
     gLastParseFailed = !ok;
     if (err) Serial.printf("[net] %s: bad JSON (%s)\n", url, err.c_str());
@@ -274,37 +286,48 @@ static CloudAnimPtr parseCloudAnim(JsonObjectConst o) {
   return a;
 }
 
-// Downloads the library a page at a time (seasonal packs make it too big for
-// one JSON document). The old library is dropped first so two copies are never
-// in memory together; an animation that's playing stays alive until it ends.
+// Downloads the library index (ids + which are in the idle rotation).
 static bool fetchLibrary() {
-  xSemaphoreTake(gLock, portMAX_DELAY);
-  gLibrary.clear();
-  xSemaphoreGive(gLock);
-  CloudLibrary lib;
-  uint32_t v = 0;
-  int pages = 1;
-  for (int p = 0; p < pages && p < 40; p++) {
-    char url[160];
-    snprintf(url, sizeof url, "%s?page=%d", ANIMS_URL, p);
-    JsonDocument doc;
-    if (!httpGetJson(url, doc)) return false;
-    uint32_t pv = doc["v"] | 0;
-    if (p == 0) v = pv;
-    else if (pv != v) return false;          // the library changed mid-download: start over
-    pages = doc["n"] | 1;
-    for (JsonObjectConst o : doc["a"].as<JsonArrayConst>()) {
-      CloudAnimPtr a = parseCloudAnim(o);
-      if (a) lib.push_back(a);
-    }
+  JsonDocument doc;
+  char url[160];
+  snprintf(url, sizeof url, "%s?index=1", ANIMS_URL);
+  if (!httpGetJson(url, doc)) return false;
+  std::vector<LibEntry> idx;
+  for (JsonArrayConst e : doc["a"].as<JsonArrayConst>()) {
+    LibEntry le;
+    copyStr(le.id, sizeof le.id, e[0] | "");
+    le.idle = (e[1] | 0) == 1;
+    if (le.id[0]) idx.push_back(le);
   }
   xSemaphoreTake(gLock, portMAX_DELAY);
-  gLibrary = std::move(lib);
-  gLoadedLibVersion = v;
+  gIndex = std::move(idx);
+  gLoadedLibVersion = doc["v"] | 0;
+  if (gFetched) gFetched = nullptr;          // may be out of date now
   xSemaphoreGive(gLock);
-  Serial.printf("[net] animation library v%u: %u animations, free heap %u\n",
-                (unsigned)v, (unsigned)gLibrary.size(), (unsigned)ESP.getFreeHeap());
+  Serial.printf("[net] animation index v%u: %u animations, free heap %u\n",
+                (unsigned)gLoadedLibVersion, (unsigned)gIndex.size(), (unsigned)ESP.getFreeHeap());
   return true;
+}
+
+// Downloads one animation the drawing loop asked for.
+static void fetchWanted() {
+  char want[32];
+  xSemaphoreTake(gLock, portMAX_DELAY);
+  copyStr(want, sizeof want, gWantId);
+  bool have = gFetched && !strcmp(gFetched->id, want);
+  xSemaphoreGive(gLock);
+  if (!want[0] || have || (int32_t)(millis() - gNextFetchTry) < 0) return;
+  JsonDocument doc;
+  char url[200];
+  snprintf(url, sizeof url, "%s?id=%s", ANIMS_URL, want);
+  CloudAnimPtr a;
+  if (httpGetJson(url, doc)) a = parseCloudAnim(doc.as<JsonObjectConst>());
+  doc.clear();
+  xSemaphoreTake(gLock, portMAX_DELAY);
+  if (a) { gFetched = a; if (!strcmp(gWantId, want)) gWantId[0] = 0; }
+  else { gNextFetchTry = millis() + 5000; }
+  xSemaphoreGive(gLock);
+  Serial.printf("[net] animation %s %s, free heap %u\n", want, a ? "downloaded" : "failed", (unsigned)ESP.getFreeHeap());
 }
 
 static void fetchSign() {
@@ -355,7 +378,7 @@ static void fetchSign() {
   xSemaphoreGive(gLock);
   static uint32_t nextLibTry = 0;
   if (libStale && (int32_t)(millis() - nextLibTry) >= 0) {
-    if (!fetchLibrary()) nextLibTry = millis() + 60000;   // don't hammer the cloud after a failure
+    if (!fetchLibrary()) nextLibTry = millis() + 30000;   // don't hammer the cloud after a failure
   }
 
   xSemaphoreTake(gLock, portMAX_DELAY);
@@ -425,6 +448,7 @@ static void netTask(void*) {
 
     if (first || now - lastTransit >= transitEvery) { lastTransit = now; fetchTransit(); }
     if (first || now - lastSign >= SIGN_EVERY_MS)   { lastSign = now;    fetchSign(); }
+    fetchWanted();   // an animation is about to play: download it now
     first = false;
 
     // Mark this firmware good after it has shown arrivals for a minute.
@@ -470,29 +494,49 @@ static void scheduleIdle(const SignSettings& s, uint32_t now) {
   nextIdleAt = now + s.idleSec * 1000UL + random(-4000, 4000);
 }
 
-static CloudAnimPtr findCloud(const char* name) {
-  if (strncmp(name, "c:", 2) != 0) return nullptr;
-  CloudAnimPtr found;
+// A cloud animation that's been asked for but isn't downloaded yet
+static char pendingId[32] = "";
+static uint32_t pendingSince = 0;
+
+static void requestCloud(const char* id, uint32_t now) {
+  copyStr(pendingId, sizeof pendingId, id);
+  pendingSince = now;
   xSemaphoreTake(gLock, portMAX_DELAY);
-  for (const auto& a : gLibrary) if (!strcmp(a->id, name + 2)) { found = a; break; }
+  copyStr(gWantId, sizeof gWantId, id);
+  gNextFetchTry = 0;
   xSemaphoreGive(gLock);
-  return found;
 }
 
-// Starts an animation by name: "walk" / "chase" / "peek" or "c:<id>".
+// Plays the pending animation as soon as it has arrived. Gives up after 20 s.
+static void checkPending(uint32_t now) {
+  if (!pendingId[0]) return;
+  CloudAnimPtr got;
+  xSemaphoreTake(gLock, portMAX_DELAY);
+  if (gFetched && !strcmp(gFetched->id, pendingId)) got = gFetched;
+  xSemaphoreGive(gLock);
+  if (got) {
+    pendingId[0] = 0;
+    if (mode != MODE_MESSAGE) { mode = MODE_ANIM; currentAnim = ANIM_NONE; currentCloud = got; modeStart = now; }
+  } else if (now - pendingSince > 20000) {
+    Serial.printf("[anim] %s didn't arrive in time\n", pendingId);
+    pendingId[0] = 0;
+  }
+}
+
+// Starts an animation by name: "walk" / "chase" / "peek" or "c:<id>" (downloaded first).
 static bool startAnim(const char* name, uint32_t now) {
   AnimKind k = animFromName(name);
-  CloudAnimPtr c = k == ANIM_NONE ? findCloud(name) : nullptr;
-  if (k == ANIM_NONE && !c) return false;
-  mode = MODE_ANIM; currentAnim = k; currentCloud = c; modeStart = now;
+  if (k != ANIM_NONE) { mode = MODE_ANIM; currentAnim = k; currentCloud = nullptr; modeStart = now; return true; }
+  if (strncmp(name, "c:", 2) != 0 || !name[2]) return false;
+  requestCloud(name + 2, now);
   return true;
 }
 
 // Idle: a built-in cat, "mix" (built-ins + your idle animations) or "mine" (only yours).
 static void startIdle(const SignSettings& s, uint32_t now) {
-  std::vector<CloudAnimPtr> mine;
+  std::vector<std::string> mine;
   xSemaphoreTake(gLock, portMAX_DELAY);
-  for (const auto& a : gLibrary) if (a->idle) mine.push_back(a);
+  for (const auto& a : gIndex) if (a.idle) mine.push_back(a.id);
   xSemaphoreGive(gLock);
 
   bool isMix = !strcmp(s.idleAnim, "mix"), isMine = !strcmp(s.idleAnim, "mine");
@@ -504,7 +548,8 @@ static void startIdle(const SignSettings& s, uint32_t now) {
     if (pick == lastPick && total > 1) pick = (pick + 1 + random(0, total - 1)) % total;   // no repeats in a row
     lastPick = pick;
     if (pick >= builtins) {
-      mode = MODE_ANIM; currentAnim = ANIM_NONE; currentCloud = mine[pick - builtins]; modeStart = now;
+      requestCloud(mine[pick - builtins].c_str(), now);   // plays when it arrives
+      scheduleIdle(s, now);
       return;
     }
     mode = MODE_ANIM; currentAnim = (AnimKind)(ANIM_WALK + pick); currentCloud = nullptr; modeStart = now;
@@ -598,8 +643,10 @@ void loop() {
     if (mode != MODE_MESSAGE) startAnim(s.animName, now);
   }
 
+  checkPending(now);
+
   // Idle cat
-  if (mode == MODE_TRANSIT && t.valid && s.idleSec > 0) {
+  if (mode == MODE_TRANSIT && t.valid && s.idleSec > 0 && !pendingId[0]) {
     if ((int32_t)(now - nextIdleAt) >= 0) {
       startIdle(s, now);
     } else if ((int32_t)(nextIdleAt - now) > (int32_t)(s.idleSec * 1000UL + 5000)) {
