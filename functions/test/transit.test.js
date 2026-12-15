@@ -131,7 +131,7 @@ test("timetable: a trip in neither live feed shows as scheduled between the live
   assert.deepStrictEqual(arrivals.map((a) => [a.min, a.live]), [[6, true], [13, false], [26, false], [46, true]]);
 });
 
-test("B48: a scheduled trip with no bus after it should have started isn't shown (canceled)", () => {
+test("B48: a scheduled trip with no bus: shown pushed back while a little late, hidden once 5+ min late (canceled)", () => {
   busSchedule._setData(REAL_TIMETABLE);
   try {
     const { parseBus } = require("../lib/transit");
@@ -150,7 +150,15 @@ test("B48: a scheduled trip with no bus after it should have started isn't shown
     // Mon Nov 30, 7:30: one minute after its start, no bus yet -> still shown as scheduled (a bus was assigned moments later)
     now = Date.parse("2026-11-30T07:30:00-05:00");
     r = parseBus(oba(now, 13.4), null, now, busSchedule.upcoming(stop, now, 30), { startOf });
-    assert.ok(r.arrivals.some((a) => a.min === 13 && !a.live), JSON.stringify(r.arrivals));
+    assert.ok(r.arrivals.some((a) => a.min === 14 && !a.live), JSON.stringify(r.arrivals));
+
+    // Tue Dec 15, 7:33: 4 minutes past its start, no bus yet -> still shown, pushed back to ~14 min
+    // (exactly what the MTA app showed), not hidden
+    now = Date.parse("2026-12-15T07:33:00-05:00");
+    r = parseBus(oba(now, 10.4), null, now, busSchedule.upcoming(stop, now, 30), { startOf });
+    assert.ok(r.arrivals.some((a) => a.min === 14 && !a.live), JSON.stringify(r.arrivals));
+    assert.ok(!r.notRunning.includes(trip));
+    assert.strictEqual(r.arrivals.filter((a) => a.min === 10).length, 0, "not also at its original time");
 
     // Once a bus is assigned, it shows live however late it is
     now = Date.parse("2026-12-04T07:37:00-05:00");
