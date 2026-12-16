@@ -22,6 +22,10 @@ on:
         description: "Also call Gemini directly and report timing/tokens for each attempt"
         type: boolean
         default: false
+      find_bus:
+        description: "With the bus dump: look for these bus numbers everywhere (e.g. 5010,7823)"
+        type: string
+        default: ""
       alert_debug:
         description: "Also list every MTA alert that mentions the L train"
         type: boolean
@@ -122,7 +126,7 @@ jobs:
           fi
           if [ "${{ inputs.bus_debug }}" = "true" ]; then
             echo "== MTA bus trip updates feed (cancellations)"
-            (cd functions && npm ci --silent >/dev/null 2>&1) && MTA_BUS_KEY="$MTA_BUS_KEY" node tools/bus-trips-probe.js || echo "   (probe failed)"
+            (cd functions && npm ci --silent >/dev/null 2>&1) && MTA_BUS_KEY="$MTA_BUS_KEY" FIND_BUS="${{ inputs.find_bus }}" node tools/bus-trips-probe.js || echo "   (probe failed)"
             echo
             for DIR in SB NB; do
               echo "== B48 $DIR: raw feeds (minutes from now)"

@@ -27,6 +27,12 @@ const busSchedule = require("../functions/lib/busSchedule");
     const v = e.vehicle;
     console.log(`  ${(v.vehicle && v.vehicle.id) || "?"} trip ${v.trip.tripId} stop ${v.stopId || "?"} status ${v.currentStatus} at ${v.timestamp ? new Date(Number(v.timestamp) * 1000).toISOString().slice(11, 19) : "?"} pos ${v.position ? v.position.latitude.toFixed(4) + "," + v.position.longitude.toFixed(4) : "?"}`);
   }
+  for (const id of (process.env.FIND_BUS || "").split(",").filter(Boolean)) {
+    const hits = vp.entity.filter((e) => e.vehicle && e.vehicle.vehicle && e.vehicle.vehicle.id === "MTA NYCT_" + id);
+    console.log(`bus #${id} in vehicle positions:`, hits.length ? hits.map((e) => JSON.stringify(e.vehicle)).join(" ") : "not listed");
+    const tu = feed.entity.filter((e) => e.tripUpdate && e.tripUpdate.vehicle && e.tripUpdate.vehicle.id === "MTA NYCT_" + id);
+    console.log(`bus #${id} in trip updates:`, tu.length ? tu.map((e) => e.tripUpdate.trip.tripId).join(" ") : "not listed");
+  }
   const now = Date.now();
   const tt = busSchedule.upcoming("303855", now, 90).map((s) => s.trip.replace("MTA NYCT_", "") + " in " + Math.round((s.ms - now) / 60000) + "m");
   console.log("timetable at Lorimer/Metropolitan (SB), next 90 min:\n  " + tt.join("\n  "));
