@@ -19,6 +19,14 @@ const busSchedule = require("../functions/lib/busSchedule");
       .map((s) => `${s.stopId}@${s.arrival && s.arrival.time ? new Date(Number(s.arrival.time) * 1000).toISOString().slice(11, 16) : "?"}${s.scheduleRelationship ? "/" + s.scheduleRelationship : ""}`);
     console.log(`  ${r.padEnd(9)} ${tu.trip.tripId} start ${tu.trip.startTime || "?"} veh ${tu.vehicle ? tu.vehicle.id : "-"} ${ours.join(" ")}`);
   }
+  const vres = await fetch(`https://gtfsrt.prod.obanyc.com/vehiclePositions?key=${process.env.MTA_BUS_KEY}`);
+  const vp = T.FeedMessage.decode(new Uint8Array(await vres.arrayBuffer()));
+  const vb = vp.entity.filter((e) => e.vehicle && /B48/.test((e.vehicle.trip && e.vehicle.trip.routeId) || ""));
+  console.log(`vehicle positions: ${vp.entity.length} buses, ${vb.length} on the B48`);
+  for (const e of vb) {
+    const v = e.vehicle;
+    console.log(`  ${(v.vehicle && v.vehicle.id) || "?"} trip ${v.trip.tripId} stop ${v.stopId || "?"} status ${v.currentStatus} at ${v.timestamp ? new Date(Number(v.timestamp) * 1000).toISOString().slice(11, 19) : "?"} pos ${v.position ? v.position.latitude.toFixed(4) + "," + v.position.longitude.toFixed(4) : "?"}`);
+  }
   const now = Date.now();
   const tt = busSchedule.upcoming("303855", now, 90).map((s) => s.trip.replace("MTA NYCT_", "") + " in " + Math.round((s.ms - now) / 60000) + "m");
   console.log("timetable at Lorimer/Metropolitan (SB), next 90 min:\n  " + tt.join("\n  "));
